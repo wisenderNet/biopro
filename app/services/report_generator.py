@@ -243,7 +243,7 @@ class ReportGeneratorService:
 
         elif report_type == "marcaciones_detalladas":
             title = f"Reporte Detallado de Marcaciones ({start_date} al {end_date})"
-            headers = ["Fecha y Hora", "Día", "Empleado", "PIN Biométrico", "Dispositivo", "Tipo Marcación", "Método Verificación", "Origen"]
+            headers = ["Fecha y Hora", "Día", "Empleado", "PIN Biométrico", "Dispositivo", "Uso en el Cálculo", "Etiqueta del Equipo", "Método Verificación", "Origen"]
             q_raw = db.query(AttendanceRaw).outerjoin(Employee, AttendanceRaw.employee_id == Employee.id).filter(
                 (Employee.id.is_(None)) | (Employee.is_active == True),
                 AttendanceRaw.timestamp >= datetime.combine(start_date, datetime.min.time()),
@@ -263,6 +263,8 @@ class ReportGeneratorService:
             if total_raw > MARCACIONES_LIMIT:
                 warnings.append(f"Se muestran {MARCACIONES_LIMIT} de {total_raw} marcaciones. Reduzca el rango de fechas o filtre por empleado.")
 
+            from app.services.punch_roles import interpret_punches, ROLE_LABELS
+            roles = interpret_punches(db, records_raw)
             p_map = {0: "Entrada (Check-In)", 1: "Salida (Check-Out)", 2: "Salida Break", 3: "Entrada Break", 4: "Entrada Extra", 5: "Salida Extra"}
             v_map = {15: "Rostro (SenseFace)", 1: "Huella", 3: "Contraseña", 4: "Tarjeta RFID"}
             for r in records_raw:
@@ -274,6 +276,7 @@ class ReportGeneratorService:
                     f"{emp.last_name}, {emp.first_name}" if emp else f"Sin asignar (PIN {r.user_pin})",
                     r.user_pin,
                     r.device.name if r.device else "Carga Archivo/ADMS",
+                    ROLE_LABELS[roles.get(r.id, "pending")],
                     p_map.get(r.punch_state, f"Estado {r.punch_state}"),
                     v_map.get(r.verify_type, f"Tipo {r.verify_type}"),
                     r.source

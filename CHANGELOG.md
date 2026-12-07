@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.2] — 2026-12-07
+
+### Cambiado
+- **Marcaciones Crudas y reporte de Marcaciones Detalladas** muestran cómo usó el cálculo cada marcación (Entrada, Salida almuerzo, Regreso almuerzo, Salida, Duplicada, Intermedia, Fuera de jornada) en lugar de la etiqueta Entrada/Salida del biométrico, que puede venir equivocada. La etiqueta del equipo queda solo como referencia ("Equipo: …").
+- Confirmado con pruebas: el cálculo nunca usó la etiqueta del equipo; 08:00 "Entrada" y 17:00 "Entrada" se calculan de 08:00 a 17:00.
+
 ## [1.0.1] — 2026-12-07
 
 ### Corregido

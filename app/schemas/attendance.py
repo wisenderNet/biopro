@@ -16,6 +16,10 @@ class AttendanceRawOut(BaseModel):
     source: str
     created_at: datetime
     employee: Optional[EmployeeOut] = None
+    # Cómo usó el cálculo esta marcación (no depende de la etiqueta del equipo)
+    interpreted_role: Optional[str] = None
+    interpreted_label: Optional[str] = None
+    device_state_label: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

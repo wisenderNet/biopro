@@ -51,7 +51,15 @@ def list_raw_logs(
     if device_id:
         query = query.filter(AttendanceRaw.device_id == device_id)
         
-    return query.order_by(AttendanceRaw.timestamp.desc()).limit(limit).all()
+    rows = query.order_by(AttendanceRaw.timestamp.desc()).limit(limit).all()
+    from app.services.punch_roles import interpret_punches, ROLE_LABELS, DEVICE_STATE_LABELS
+    roles = interpret_punches(db, rows)
+    for r in rows:
+        role = roles.get(r.id, "pending")
+        r.interpreted_role = role
+        r.interpreted_label = ROLE_LABELS[role]
+        r.device_state_label = DEVICE_STATE_LABELS.get(r.punch_state, f"Estado {r.punch_state}")
+    return rows
 
 @router.post("/sync")
 def sync_raw_logs(db: Session = Depends(get_db), user=Depends(AuthService.require_module_write("raw_logs"))):

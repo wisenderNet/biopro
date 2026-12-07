@@ -1190,6 +1190,17 @@ async function loadRecentPunches() {
         </tr>`;
       return;
     }
+    const ROLE_BADGES = {
+      entry: { label: "Entrada", class: "bg-emerald-50 text-emerald-700 border-emerald-200/80", icon: "fa-arrow-right-to-bracket text-emerald-600" },
+      exit: { label: "Salida", class: "bg-slate-100 text-slate-700 border-slate-200", icon: "fa-arrow-right-from-bracket text-slate-600" },
+      break_out: { label: "Salida almuerzo", class: "bg-amber-50 text-amber-700 border-amber-200", icon: "fa-utensils text-amber-600" },
+      break_in: { label: "Regreso almuerzo", class: "bg-amber-50 text-amber-700 border-amber-200", icon: "fa-mug-hot text-amber-600" },
+      duplicate: { label: "Duplicada", class: "bg-slate-50 text-slate-400 border-slate-200", icon: "fa-clone text-slate-400" },
+      intermediate: { label: "Intermedia", class: "bg-sky-50 text-sky-700 border-sky-200", icon: "fa-ellipsis text-sky-600" },
+      outside: { label: "Fuera de jornada", class: "bg-rose-50 text-rose-700 border-rose-200", icon: "fa-circle-exclamation text-rose-600" },
+      pending: { label: "Sin calcular", class: "bg-slate-50 text-slate-500 border-slate-200", icon: "fa-hourglass-half text-slate-400" }
+    };
+
     const stateConfig = {
       0: { label: "Entrada", class: "bg-emerald-50 text-emerald-700 border-emerald-200/80", icon: "fa-arrow-right-to-bracket text-emerald-600" },
       1: { label: "Salida", class: "bg-slate-100 text-slate-700 border-slate-200", icon: "fa-arrow-right-from-bracket text-slate-600" },
@@ -1212,6 +1223,7 @@ async function loadRecentPunches() {
       const isAssigned = !!l.employee;
       const state = stateConfig[l.punch_state] || { label: `Estado ${l.punch_state}`, class: "bg-slate-100 text-slate-700 border-slate-200", icon: "fa-clock" };
       const verify = verifyConfig[l.verify_type] || { label: "Biometría", icon: "fa-solid fa-fingerprint text-slate-500" };
+      const role = ROLE_BADGES[l.interpreted_role] || ROLE_BADGES.pending;
       const rawDt = l.timestamp ? String(l.timestamp).replace("T", " ").split(".")[0] : "--";
       const [datePart, timePart] = rawDt.includes(" ") ? rawDt.split(" ") : [rawDt, ""];
 
@@ -1240,10 +1252,11 @@ async function loadRecentPunches() {
             </span>
           </td>
           <td class="py-3 px-4 whitespace-nowrap">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${state.class}">
-              <i class="fa-solid ${state.icon}"></i>
-              ${escapeHtml(state.label)}
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${role.class}" title="Cómo se usó esta marcación en el cálculo">
+              <i class="fa-solid ${role.icon}"></i>
+              ${escapeHtml(l.interpreted_label || role.label)}
             </span>
+            <div class="text-[10px] text-slate-400 mt-0.5" title="Etiqueta enviada por el biométrico (no se usa para calcular)">Equipo: ${escapeHtml(l.device_state_label || state.label)}</div>
           </td>
           <td class="py-3 px-4 whitespace-nowrap">
             <span class="inline-flex items-center gap-1.5 text-xs text-slate-700 font-medium">

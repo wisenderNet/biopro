@@ -584,13 +584,13 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.1"
+    assert __version__ == "1.0.2"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.1"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.2"
     html = client.get("/").text
-    assert "v1.0.1" in html and 'id="app-version-badge"' in html
+    assert "v1.0.2" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.1"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.2"
 
 
 # ---------------------------------------------------------------------------
@@ -669,3 +669,49 @@ def test_v101_post_upgrade_recalculation_runs_once(db):
         sync_scheduler.post_upgrade_recalculation_job()
     assert len(calls) == 1
     assert db.query(SystemSetting).filter(SystemSetting.key.like("recalc_after_upgrade_%")).one().value == "done"
+
+
+# ---------------------------------------------------------------------------
+# v1.0.2 — la etiqueta Entrada/Salida del biométrico no decide el cálculo
+# ---------------------------------------------------------------------------
+def _planta_8_17(db):
+    s = Shift(code="PLA", name="Planta", entry_time=time(8), exit_time=time(17), has_break=True,
+              break_duration_minutes=30, unmarked_break_penalty_minutes=30, expected_work_minutes=480)
+    db.add(s)
+    db.flush()
+    emp = employee(db, pin="50")
+    db.add(EmployeeShift(employee_id=emp.id, shift_id=s.id, effective_from=date(2026, 1, 1)))
+    return emp
+
+
+@pytest.mark.parametrize("states", [(0, 0), (1, 1), (1, 0), (0, 1)])
+def test_v102_device_labels_do_not_change_calculation(db, states):
+    emp = _planta_8_17(db)
+    punch(db, emp, datetime(2026, 11, 23, 8, 0), state=states[0])
+    punch(db, emp, datetime(2026, 11, 23, 17, 0), state=states[1])
+    db.commit()
+    r = Engine.process_day(db, emp, date(2026, 11, 23))
+    assert r.first_check_in == datetime(2026, 11, 23, 8, 0)
+    assert r.last_check_out == datetime(2026, 11, 23, 17, 0)
+    assert r.total_worked_minutes == 510 and r.status == "present"
+
+
+def test_v102_raw_logs_show_interpreted_role(db, client):
+    admin = make_user(db)
+    emp = _planta_8_17(db)
+    for h, m, st in ((8, 0, 0), (12, 30, 0), (12, 31, 0), (13, 0, 0), (17, 0, 0)):  # todas etiquetadas "Entrada"
+        punch(db, emp, datetime(2026, 11, 23, h, m), state=st)
+    db.commit()
+    Engine.process_day(db, emp, date(2026, 11, 23))
+    rows = client.get("/api/raw-logs?start_date=2026-11-23&end_date=2026-11-23", headers=auth(admin)).json()
+    by_time = {r["timestamp"][11:16]: r for r in rows}
+    assert by_time["08:00"]["interpreted_label"] == "Entrada"
+    assert by_time["12:30"]["interpreted_label"] == "Salida almuerzo"
+    assert by_time["12:31"]["interpreted_role"] == "duplicate"
+    assert by_time["13:00"]["interpreted_label"] == "Regreso almuerzo"
+    assert by_time["17:00"]["interpreted_label"] == "Salida"
+    assert by_time["17:00"]["device_state_label"] == "Entrada"
+
+    data = Reports.get_report_data(db, "marcaciones_detalladas", date(2026, 11, 23), date(2026, 11, 23))
+    idx = data["headers"].index("Uso en el Cálculo")
+    assert [r[idx] for r in data["rows"]][-1] == "Salida"
