@@ -1,0 +1,8 @@
+# Rol del Agente
+Actúa permanentemente con el skill `senior-frontend`.
+
+# Reglas de Arquitectura y UI
+- Frameworks: Usa convenciones modernas y mantén estricta modularidad.
+- Estilos: Utiliza Tailwind CSS. Prioriza interfaces en modo oscuro (dark mode) por defecto.
+- Componentes: Implementa layouts de tarjetas con efecto glassmorphism para visualización de datos.
+- Conectividad: Prepara la UI para interactuar fluidamente mediante llamadas asíncronas a APIs REST en Node.js o PHP, y para procesar respuestas de webhooks.

@@ -1,0 +1,57 @@
+# Changelog
+
+## [1.0.0] — 2026-12-07
+
+Primera versión publicada en este repositorio. Corrige los 48 hallazgos de la auditoría del 2026-12-07.
+
+### Críticos
+- **PDF:** la exportación fallaba siempre que había logo configurado (`os` sin importar) y con `&` o `<` en nombres o notas.
+- **Respaldos:** el `.backup` diario se borraba al terminar si S3 no estaba activo. Ahora se guarda en `data/backups` con retención. La imagen usa el cliente de PostgreSQL 16 (el 15 de Debian no puede volcar un servidor 16).
+- **Historial de turnos:** cambiar el turno de un empleado reescribía meses anteriores al abrir un reporte. Las asignaciones tienen vigencia por fechas y una migración restaura las desactivadas.
+- **Turnos nocturnos:** un rango de cálculo que empezaba a mitad de la rotación convertía la noche en un turno diurno con horas extra falsas. Las noches que cruzan de día o de mes ya no quedan incompletas.
+- **ADMS (`/iclock`):** solo aceptan equipos registrados y habilitados; un equipo nuevo queda pendiente de aprobar; sin número de serie no se entregan comandos; no se sobrescribe la IP de equipos Pull.
+
+### Motor de asistencia
+- Un permiso aprobado ya no conserva minutos u horas extra anteriores.
+- Sin atrasos en días no programados, fines de semana libres ni feriados.
+- Nota correcta en Jornada Diurna Planta de fin de semana.
+- Turno con salida anterior a la entrada se marca nocturno automáticamente.
+- La corrección manual usa las mismas reglas que el cálculo automático y valida salida posterior a entrada.
+- Correcciones con lista blanca de campos; se pueden ajustar las columnas Ext 25/50/100 que salen en reportes.
+- Abrir un reporte ya no recalcula registros correctos en cada consulta.
+- Nuevo: cierre de períodos de nómina (no se recalculan ni corrigen).
+- Nuevo: módulo de permisos y vacaciones (API y pantalla).
+
+### Sincronización
+- Deduplicación única por PIN y fecha/hora en todas las fuentes (ADMS, Pull, BioAccess, archivos).
+- ADMS: orden correcto de los campos ESTADO y VERIFICACIÓN del protocolo PUSH.
+- BioAccess: lectura con ventana de 3 días para recuperar marcaciones que llegan tarde; filtro de eventos de `acc_transaction`; un error en un empleado ya no detiene toda la sincronización.
+- Recalcula solo empleados y días con marcaciones nuevas, más ayer y hoy (antes, todo el mes cada 5 minutos).
+- Doble vía: un único canal de comandos, sin re-encolar indefinidamente empleados ausentes de BioAccess, sin quitar el privilegio de administrador del equipo, nombres sin tabuladores ni saltos de línea y numeración de comandos sin colisiones.
+
+### Reportes
+- Totales "Total HE" desde minutos exactos (web y Excel).
+- Consolidado por departamento: % de asistencia sobre días laborables e incluye "Sin departamento".
+- Horas trabajadas incluye feriados y fines de semana trabajados.
+- Marcaciones detalladas incluye PIN sin empleado y avisa si se recorta.
+- Atrasos muestra la justificación real; Incidencias excluye lo ya corregido.
+- Protección contra inyección de fórmulas en Excel.
+
+### Seguridad
+- Roles `admin`, `supervisor` (edición) y `operator` (solo lectura) validados; módulos por defecto: solo Dashboard.
+- Sesión en cookie HttpOnly + SameSite=Strict; ya no se acepta el token en la URL ni se guarda en localStorage.
+- Escape de HTML en todos los datos mostrados (XSS) y cabeceras de seguridad (CSP, nosniff, frame-options).
+- Sin claves por defecto: `SECRET_KEY` persistente en `data/.secret_key`, contraseña inicial aleatoria, `.env` fuera del repositorio.
+- Bloqueo tras 5 intentos fallidos de inicio de sesión; contraseñas de al menos 10 caracteres.
+- CORS solo mismo origen; PostgreSQL publicado solo en `127.0.0.1`.
+- Logo/favicon: sin SVG y con verificación del tipo de imagen.
+- Clave secreta de S3 cifrada en la base de datos.
+- Herramientas de diagnóstico de red limitadas a IPs privadas.
+
+### Otros
+- Versión visible en dashboard, login y pie de página; `GET /api/system/version`.
+- Tailwind compilado localmente (sin CDN de desarrollo).
+- Departamentos: edición y eliminación.
+- Datos de demostración solo con `SEED_DEMO_DATA=true`.
+- CI ejecuta las pruebas antes de publicar la imagen Docker.
+- 90 pruebas automáticas (30 nuevas de regresión).

@@ -1,0 +1,52 @@
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+
+# Pytest / Cache
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# Node (solo para compilar Tailwind)
+node_modules/
+
+# Logs & Captures
+*.log
+*.etl
+
+# Datos locales, claves y respaldos
+data/*
+!data/.gitkeep
+!data/backups/
+data/backups/*
+!data/backups/.gitkeep
+
+# Archivos subidos por usuarios (logos y favicons)
+app/static/uploads/*
+!app/static/uploads/.gitkeep
+
+# ZIP Releases
+*.zip
+*.tar
+*.tar.gz
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

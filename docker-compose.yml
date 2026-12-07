@@ -1,0 +1,60 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: biometrico_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-bio_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD en .env}
+      POSTGRES_DB: ${DB_NAME:-biometrico_db}
+      TZ: America/Guayaquil
+      PGTZ: America/Guayaquil
+    ports:
+      # Solo accesible desde el propio servidor. Para administrar desde otra PC use un túnel SSH.
+      - "127.0.0.1:${DB_HOST_PORT:-5434}:5432"
+    volumes:
+      - biometrico_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-bio_user} -d ${DB_NAME:-biometrico_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - biometrico_net
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        APP_GIT_COMMIT: ${APP_GIT_COMMIT:-}
+    image: biometrico-web:1.0.0
+    container_name: biometrico_app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-9090}:8000"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql://${DB_USER:-bio_user}:${DB_PASSWORD}@db:5432/${DB_NAME:-biometrico_db}
+      - TZ=America/Guayaquil
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./app:/app/app
+      - ./scripts:/app/scripts
+      - ./VERSION:/app/VERSION:ro
+      - ./data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - biometrico_net
+
+volumes:
+  biometrico_pgdata:
+    driver: local
+
+networks:
+  biometrico_net:
+    driver: bridge

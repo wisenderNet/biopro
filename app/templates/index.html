@@ -1,0 +1,2628 @@
+{% from "components/metric_card.html" import metric_card %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BioControl ZKTeco SenseFace 2A — Sistema de Control de Asistencia</title>
+  <link id="app-favicon" rel="icon" type="image/x-icon" href="/static/favicon.ico">
+  <!-- Tailwind CSS compilado (ver tailwind.config.js y "npm run build:css") -->
+  <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    [x-cloak] { display: none !important; }
+    .hidden { display: none !important; }
+    .badge-present { background-color: #dcfce7; color: #166534; }
+    .badge-late { background-color: #fef9c3; color: #854d0e; }
+    .badge-absent { background-color: #fee2e2; color: #991b1b; }
+    .badge-missing { background-color: #ffedd5; color: #9a3412; }
+    .badge-leave { background-color: #e0e7ff; color: #3730a3; }
+    .badge-holiday { background-color: #f3e8ff; color: #6b21a8; }
+    .badge-rest { background-color: #f1f5f9; color: #475569; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col">
+
+  <!-- ========================================================================= -->
+  <!-- LOGIN GATEWAY SaaS EMPRESARIAL (#001B71 & #EE7623) -->
+  <!-- ========================================================================= -->
+  <div id="login-screen" class="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 lg:p-8 fixed inset-0 z-50 overflow-y-auto bg-[#001044] relative">
+    
+    <!-- SaaS Ambient Glow & Mesh Background -->
+    <div class="absolute inset-0 overflow-hidden pointer-events-none">
+      <div class="absolute -top-40 -left-40 w-96 h-96 rounded-full bg-[#001B71] opacity-70 blur-3xl"></div>
+      <div class="absolute top-1/3 -right-20 w-80 h-80 rounded-full bg-[#EE7623] opacity-25 blur-3xl"></div>
+      <div class="absolute -bottom-20 left-1/3 w-96 h-96 rounded-full bg-[#001B71] opacity-50 blur-3xl"></div>
+      <!-- Subtle Grid Pattern -->
+      <div class="absolute inset-0 bg-[radial-gradient(#ffffff0d_1px,transparent_1px)] [background-size:24px_24px]"></div>
+    </div>
+
+    <!-- SaaS Central Card (Split Desktop / Unified Mobile) -->
+    <div class="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl shadow-black/50 border border-slate-200/80 overflow-hidden my-auto grid grid-cols-1 lg:grid-cols-12 transition-all">
+      
+      <!-- COLUMNA IZQUIERDA: SaaS Branding & Showcase (5 columnas) -->
+      <div class="lg:col-span-5 bg-gradient-to-br from-[#001B71] via-[#00155a] to-[#000d38] p-8 lg:p-10 text-white flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-800">
+        <!-- Glow interno -->
+        <div class="absolute -top-12 -right-12 w-48 h-48 bg-[#EE7623] opacity-25 rounded-full blur-2xl pointer-events-none"></div>
+        <div class="absolute bottom-0 -left-10 w-44 h-44 bg-[#001B71] opacity-50 rounded-full blur-2xl pointer-events-none"></div>
+
+        <div class="relative z-10">
+          <!-- Logo & SaaS Badge -->
+          <div class="flex items-center gap-3 mb-8">
+            <div id="login-company-logo-container" class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#EE7623] to-[#ff974d] flex items-center justify-center text-white shadow-lg shadow-[#EE7623]/30 overflow-hidden relative">
+              <i id="login-company-default-icon" class="fa-solid fa-fingerprint text-2xl"></i>
+              <img id="login-company-logo-img" class="hidden w-full h-full object-contain bg-white p-1 rounded-2xl" src="" alt="Logo">
+            </div>
+            <div>
+              <span id="login-company-name" class="text-xl font-black tracking-tight text-white flex items-center gap-1.5 font-sans">
+                BioControl
+              </span>
+              <span id="login-company-badge" class="inline-flex items-center gap-1 text-[10px] font-mono font-bold bg-[#EE7623]/20 text-[#EE7623] border border-[#EE7623]/40 px-2 py-0.5 rounded-full">
+                SenseFace 2A
+              </span>
+            </div>
+          </div>
+
+          <!-- SaaS Pitch Headline -->
+          <div class="space-y-2 mb-8">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-[#EE7623]">
+              Consola de Asistencia SaaS
+            </span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-white leading-tight">
+              Gestión Biometría & Turnos Inteligente
+            </h1>
+            <p class="text-xs text-slate-300 leading-relaxed font-normal pt-1">
+              Plataforma de alta disponibilidad para telemetría, control de horarios y sincronización en tiempo real.
+            </p>
+          </div>
+
+          <!-- Feature Bullets (Estilo SaaS Enterprise) -->
+          <div class="space-y-3.5 text-xs text-slate-200">
+            <div class="flex items-start gap-3">
+              <div class="w-6 h-6 rounded-lg bg-[#EE7623]/20 border border-[#EE7623]/30 text-[#EE7623] flex items-center justify-center shrink-0 mt-0.5">
+                <i class="fa-solid fa-bolt text-[11px]"></i>
+              </div>
+              <div>
+                <span class="font-bold text-white block">Ingesta Push ADMS</span>
+                <span class="text-[11px] text-slate-400">Recepción de marcaciones en milisegundos sin latencia.</span>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-3">
+              <div class="w-6 h-6 rounded-lg bg-[#EE7623]/20 border border-[#EE7623]/30 text-[#EE7623] flex items-center justify-center shrink-0 mt-0.5">
+                <i class="fa-solid fa-calendar-check text-[11px]"></i>
+              </div>
+              <div>
+                <span class="font-bold text-white block">Motor Autónomo de Turnos</span>
+                <span class="text-[11px] text-slate-400">Horarios diurnos, nocturnos, descansos y penalidades.</span>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-3">
+              <div class="w-6 h-6 rounded-lg bg-[#EE7623]/20 border border-[#EE7623]/30 text-[#EE7623] flex items-center justify-center shrink-0 mt-0.5">
+                <i class="fa-solid fa-shield-halved text-[11px]"></i>
+              </div>
+              <div>
+                <span class="font-bold text-white block">Auditoría & RBAC Granular</span>
+                <span class="text-[11px] text-slate-400">Pistas inmutables y control de acceso por módulos.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Terminal Status Card (Bottom Left) -->
+        <div class="relative z-10 pt-6 mt-6 border-t border-white/10 hidden sm:flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#EE7623] animate-pulse"></span>
+            <span class="text-slate-300 font-mono text-[11px]">ZKTeco SenseFace 2A</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
+            Servicio Listo
+          </span>
+        </div>
+      </div>
+
+      <!-- COLUMNA DERECHA: SaaS Login Form (7 columnas) -->
+      <div class="lg:col-span-7 bg-white p-8 sm:p-10 lg:p-12 flex flex-col justify-center">
+        
+        <div class="mb-6">
+          <h2 class="text-2xl font-black text-[#001B71] tracking-tight">
+            Acceso Corporativo
+          </h2>
+          <p class="text-xs text-slate-500 mt-1">
+            Ingresa tus credenciales para administrar la asistencia y los dispositivos.
+          </p>
+          <p class="text-[11px] text-slate-400 mt-1 font-mono">BioControl v{{ app_version }}</p>
+        </div>
+
+        <!-- Formulario de Acceso -->
+        <form id="main-login-form" onsubmit="submitLoginScreen(event)" class="space-y-4">
+          <!-- Alerta de Error / Notificación -->
+          <div id="login-screen-alert" class="hidden p-3.5 rounded-xl text-xs flex items-center gap-2.5 transition"></div>
+
+          <!-- Campo Usuario -->
+          <div>
+            <label for="login-screen-username" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Usuario de Acceso
+            </label>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 text-sm">
+                <i class="fa-solid fa-user"></i>
+              </span>
+              <input 
+                type="text" 
+                id="login-screen-username" 
+                required 
+                placeholder="Ej. admin" 
+                autocomplete="username"
+                class="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-[#001B71] focus:border-[#001B71] outline-none transition font-medium text-slate-800 bg-slate-50/50 focus:bg-white shadow-xs"
+              >
+            </div>
+          </div>
+
+          <!-- Campo Contraseña -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="login-screen-password" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Contraseña
+              </label>
+              <span class="text-[11px] text-slate-400 font-medium">Credencial cifrada</span>
+            </div>
+            <div class="relative">
+              <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 text-sm">
+                <i class="fa-solid fa-lock"></i>
+              </span>
+              <input 
+                type="password" 
+                id="login-screen-password" 
+                required 
+                placeholder="••••••••" 
+                autocomplete="current-password"
+                class="w-full pl-10 pr-11 py-3 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-[#001B71] focus:border-[#001B71] outline-none transition font-medium text-slate-800 bg-slate-50/50 focus:bg-white shadow-xs"
+              >
+              <button 
+                type="button" 
+                onclick="togglePasswordVisibility('login-screen-password', 'eye-icon-login')" 
+                class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 focus:outline-none"
+                title="Mostrar / Ocultar contraseña"
+                tabindex="-1"
+              >
+                <i id="eye-icon-login" class="fa-solid fa-eye text-sm"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Botón de Ingreso SaaS -->
+          <div class="pt-2">
+            <button 
+              type="submit" 
+              id="btn-login-submit"
+              class="w-full py-3.5 bg-[#001B71] hover:bg-[#001452] active:bg-[#000d38] text-white font-bold text-sm rounded-xl shadow-lg shadow-[#001B71]/25 hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-2.5 focus:ring-4 focus:ring-[#001B71]/20 active:scale-[0.99] cursor-pointer group"
+            >
+              <span>Ingresar a la Plataforma</span>
+              <i class="fa-solid fa-arrow-right text-xs text-[#EE7623] group-hover:translate-x-1 transition-transform"></i>
+            </button>
+          </div>
+
+          <!-- Microfooter de Seguridad SaaS -->
+          <div class="pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span class="flex items-center gap-1.5">
+              <i class="fa-solid fa-shield-halved text-[#EE7623]"></i>
+              Sesión Segura JWT con Pista de Auditoría
+            </span>
+            <span class="font-mono text-[10px] text-slate-500 font-semibold">
+              v1.0.0 Oficial
+            </span>
+          </div>
+        </form>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- APLICACIÓN PRINCIPAL (Bloqueada/Oculta hasta validar sesión activa) -->
+  <!-- ========================================================================= -->
+  <div id="main-app-layout" class="hidden min-h-screen flex flex-col w-full">
+
+  <!-- TOP NAVBAR -->
+  <header class="bg-[#001452] text-white shadow-md sticky top-0 z-40 border-b border-[#001B71]">
+    <div class="w-full px-4 sm:px-6 lg:px-8 2xl:px-12 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div id="nav-company-logo-container" class="w-10 h-10 rounded-xl bg-[#EE7623] flex items-center justify-center shadow-md overflow-hidden relative">
+          <i id="nav-company-default-icon" class="fa-solid fa-fingerprint text-xl text-white"></i>
+          <img id="nav-company-logo-img" class="hidden w-full h-full object-contain bg-white p-0.5 rounded-xl" src="" alt="Logo">
+        </div>
+        <div>
+          <span class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            <span id="nav-company-name-text">BioControl</span> <span id="nav-company-badge-text" class="text-xs bg-[#EE7623] px-2 py-0.5 rounded text-white font-mono font-bold tracking-wider">SenseFace 2A</span>
+          </span>
+          <p id="nav-company-subtext" class="text-xs text-blue-200/80">Control de Asistencia Biométrico Empresarial</p>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-4">
+        <!-- Device Quick Status -->
+        <div id="quick-device-badge" class="hidden md:flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[#001B71] text-blue-100 border border-blue-900/60 shadow-sm">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="quick-device-name">SenseFace 2A: Listo</span>
+        </div>
+
+        <button id="btn-sync-punches-top" onclick="syncPunches()" class="bg-[#EE7623] hover:bg-[#d86113] active:scale-95 text-white text-xs font-bold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition shadow" title="Sincronizar Marcaciones en tiempo real">
+          <i class="fa-solid fa-cloud-arrow-down"></i>
+          <span class="hidden sm:inline">Sincronizar Marcaciones</span>
+        </button>
+
+        <!-- User Info & Session Control -->
+        <div class="flex items-center space-x-3 border-l border-blue-900/60 pl-4">
+          <div class="flex items-center gap-2" title="Usuario con sesión activa">
+            <div id="user-avatar-icon" class="w-8 h-8 rounded-full bg-[#EE7623] flex items-center justify-center text-xs font-bold text-white shadow">
+              <i class="fa-solid fa-user-shield"></i>
+            </div>
+            <div class="text-left hidden sm:block">
+              <span id="user-display-name" class="text-xs font-bold text-white block">admin</span>
+              <span id="user-display-role" class="text-[10px] text-orange-300 block font-mono font-semibold">ADMIN</span>
+            </div>
+          </div>
+          <button onclick="logoutUser()" class="text-xs bg-[#001B71] hover:bg-rose-600 text-blue-100 hover:text-white px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition border border-blue-800 hover:border-rose-500 shadow-sm font-semibold" title="Cerrar Sesión de forma segura">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span class="hidden sm:inline">Salir</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- NAVIGATION TABS -->
+  <nav class="bg-white border-b border-slate-200 shadow-sm sticky top-16 z-30">
+    <div class="w-full px-4 sm:px-6 lg:px-8 2xl:px-12">
+      <div class="flex space-x-2 overflow-x-auto py-2.5 no-scrollbar" id="nav-tabs">
+        <button onclick="switchTab('dashboard')" class="tab-btn active px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-zkblue-600 bg-sky-50 transition" data-tab="dashboard">
+          <i class="fa-solid fa-chart-pie"></i> Dashboard
+        </button>
+        <button onclick="switchTab('devices')" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="devices">
+          <i class="fa-solid fa-network-wired"></i> Dispositivos (SenseFace 2A)
+        </button>
+        <button onclick="switchTab('employees')" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="employees">
+          <i class="fa-solid fa-users"></i> Empleados
+        </button>
+        <button onclick="switchTab('shifts')" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="shifts">
+          <i class="fa-solid fa-clock"></i> Turnos y Horarios
+        </button>
+        <button onclick="switchTab('holidays')" id="nav-btn-holidays" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="holidays">
+          <i class="fa-solid fa-calendar-day text-amber-500"></i> Feriados
+        </button>
+        <button onclick="switchTab('raw_logs')" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="raw_logs">
+          <i class="fa-solid fa-list-check"></i> Marcaciones Crudas
+        </button>
+        <button onclick="switchTab('attendance')" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="attendance">
+          <i class="fa-solid fa-calculator"></i> Motor de Asistencia
+        </button>
+        <button onclick="switchTab('reports')" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="reports">
+          <i class="fa-solid fa-file-invoice"></i> Reportes
+        </button>
+        <button onclick="switchTab('users')" id="nav-btn-users" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="users">
+          <i class="fa-solid fa-users-gear text-purple-600"></i> Usuarios
+        </button>
+        <button onclick="switchTab('system')" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="system">
+          <i class="fa-solid fa-shield-halved"></i> Seguridad & Backups
+        </button>
+        <button onclick="switchTab('settings')" id="nav-btn-settings" class="tab-btn px-3.5 py-2 text-sm font-semibold rounded-lg flex items-center gap-2 text-slate-600 hover:bg-slate-100 transition" data-tab="settings">
+          <i class="fa-solid fa-gear text-sky-600"></i> Configuración
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- NOTIFICATION BANNER -->
+  <div id="toast-banner" class="fixed bottom-5 right-4 left-4 sm:left-auto sm:right-5 z-50 transform transition-all duration-300 translate-y-20 opacity-0 pointer-events-none max-w-sm">
+    <div id="toast-box" class="flex items-center gap-3 px-4 py-3 rounded-lg shadow-xl text-sm font-medium border text-white bg-slate-900 border-slate-700">
+      <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+      <span id="toast-message">Mensaje del sistema</span>
+    </div>
+  </div>
+
+  <!-- MAIN CONTAINER (FULL-WIDTH) -->
+  <main class="flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 2xl:px-12 py-6">
+
+    <!-- ========================================================================= -->
+    <!-- TAB 1: DASHBOARD (FULL WIDTH SAAS ENTERPRISE #001B71 & #EE7623) -->
+    <!-- ========================================================================= -->
+    <div id="tab-dashboard" class="tab-content space-y-6">
+
+      <!-- OPERATION HEADER & ACTIONS BAR -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 lg:p-6 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase bg-[#001B71]/10 text-[#001B71]">
+              <i class="fa-solid fa-satellite-dish text-[10px] text-[#EE7623] animate-pulse"></i>
+              Monitor en Vivo
+            </span>
+            <span class="text-xs text-slate-300 font-semibold">•</span>
+            <span class="text-xs text-slate-500 font-medium">Terminal ZKTeco SenseFace 2A</span>
+            <span class="text-xs text-slate-300 font-semibold">•</span>
+            <span id="app-version-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold font-mono bg-emerald-50 text-emerald-700 border border-emerald-200" title="Versión de BioControl en ejecución (publicada el {{ release_date }})">
+              <i class="fa-solid fa-code-branch text-[10px]"></i>
+              <span id="app-version-text">v{{ app_version }}</span>
+            </span>
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+            Panel Operativo de Asistencia Biométrica
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 max-w-3xl">
+            Control en tiempo real de asistencia laboral, sincronización de marcaciones y telemetría de dispositivos biométricos.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-sync-punches-dash" onclick="syncPunches()" class="inline-flex items-center gap-2 bg-[#EE7623] hover:bg-[#d86113] active:scale-95 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm hover:shadow-md transition duration-150">
+            <i class="fa-solid fa-cloud-arrow-down text-sm"></i>
+            <span>Sincronizar Marcaciones</span>
+          </button>
+          <button onclick="switchTab('attendance')" class="inline-flex items-center gap-2 bg-[#001B71] hover:bg-[#00155a] active:scale-95 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm hover:shadow-md transition duration-150">
+            <i class="fa-solid fa-calculator text-sm text-[#EE7623]"></i>
+            <span>Calcular Asistencias</span>
+          </button>
+          <button onclick="loadDashboardStats(); loadRecentPunches(); showToast('Métricas actualizadas', 'info');" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl border border-slate-200 transition" title="Refrescar métricas del panel">
+            <i class="fa-solid fa-arrows-rotate"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI METRICS GRID (COMPONENTE REUTILIZABLE METRIC_CARD) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 2xl:gap-6">
+        {{ metric_card(
+            id="stat-total-employees",
+            title="Plantilla Activa",
+            value="0",
+            growth="+100%",
+            growth_direction="up",
+            growth_sentiment="positive",
+            growth_label="vs. mes anterior",
+            growth_id="stat-total-employees-growth",
+            icon="fa-solid fa-users",
+            accent="navy",
+            subtitle="Colaboradores registrados en el sistema"
+        ) }}
+
+        {{ metric_card(
+            id="stat-today-present",
+            title="Presentes Hoy",
+            value="0",
+            growth="0.0%",
+            growth_direction="up",
+            growth_sentiment="positive",
+            growth_label="asistencia en turno",
+            growth_id="stat-today-present-growth",
+            icon="fa-solid fa-user-check",
+            accent="emerald",
+            subtitle="Entrada confirmada en terminal SenseFace"
+        ) }}
+
+        {{ metric_card(
+            id="stat-today-late",
+            title="Atrasos de Hoy",
+            value="0",
+            growth="0%",
+            growth_direction="down",
+            growth_sentiment="negative",
+            growth_label="fuera de tolerancia",
+            growth_id="stat-today-late-growth",
+            icon="fa-solid fa-clock-rotate-left",
+            accent="orange",
+            subtitle="Ingresos posteriores a tolerancia"
+        ) }}
+
+        {{ metric_card(
+            id="stat-today-absent",
+            title="Ausencias / Faltas",
+            value="0",
+            growth="0%",
+            growth_direction="down",
+            growth_sentiment="negative",
+            growth_label="sin registro de turno",
+            growth_id="stat-today-absent-growth",
+            icon="fa-solid fa-user-xmark",
+            accent="rose",
+            subtitle="Personal ausente en su turno asignado"
+        ) }}
+      </div>
+
+      <!-- MAIN TWO-COLUMN WORKSPACE: 12-COLUMN FULL-WIDTH GRID -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- LEFT COLUMN: SENSEFACE 2A HARDWARE & QUICK CONTROLS (4 COLS / 3 COLS ON 2XL) -->
+        <div class="lg:col-span-4 2xl:col-span-3 space-y-6">
+
+          <!-- DEVICE HARDWARE CARD -->
+          <div class="bg-white rounded-2xl p-5 lg:p-6 shadow-sm border border-slate-200/80">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-[#001B71] text-white flex items-center justify-center text-base shadow-sm">
+                  <i class="fa-solid fa-microchip"></i>
+                </div>
+                <div>
+                  <h4 class="font-bold text-slate-900 text-sm">Dispositivo Biométrico</h4>
+                  <p class="text-[11px] text-slate-400 font-medium">Terminal ZKTeco Oficial</p>
+                </div>
+              </div>
+              <span id="dash-device-status-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 inline-flex items-center gap-1.5 shadow-sm">
+                <span class="w-2 h-2 rounded-full bg-slate-400"></span> Verificando...
+              </span>
+            </div>
+
+            <!-- Terminal Hero Info Box -->
+            <div class="mt-4 p-4 rounded-xl bg-gradient-to-br from-slate-50 to-blue-50/40 border border-slate-200/60">
+              <div class="flex items-start justify-between">
+                <div>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-[#EE7623] block">Reconocimiento Facial</span>
+                  <h5 id="dash-device-model" class="font-extrabold text-slate-900 text-base leading-tight mt-0.5">ZKTeco SenseFace 2A</h5>
+                  <p class="text-xs text-slate-500 mt-1">Dual Light: Visible Light + Infrarrojo Anti-Foto</p>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-center text-[#001B71]">
+                  <i class="fa-solid fa-id-card-clip text-lg"></i>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-200/60 text-[11px]">
+                <div class="bg-white/80 p-2 rounded-lg border border-slate-200/40">
+                  <span class="text-slate-400 block font-medium">Capacidad Rostros:</span>
+                  <span class="font-bold text-slate-800">1,500</span>
+                </div>
+                <div class="bg-white/80 p-2 rounded-lg border border-slate-200/40">
+                  <span class="text-slate-400 block font-medium">Capacidad Logs:</span>
+                  <span class="font-bold text-slate-800">100,000</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Connection Specs -->
+            <div class="mt-4 space-y-2.5 text-xs">
+              <div class="flex items-center justify-between py-1.5 px-3 rounded-lg bg-slate-50 border border-slate-100">
+                <span class="text-slate-500 font-medium flex items-center gap-1.5">
+                  <i class="fa-solid fa-network-wired text-slate-400"></i> Dirección IP:
+                </span>
+                <span id="dash-device-ip" class="font-mono font-bold text-slate-800">192.168.102.150</span>
+              </div>
+              <div class="flex items-center justify-between py-1.5 px-3 rounded-lg bg-slate-50 border border-slate-100">
+                <span class="text-slate-500 font-medium flex items-center gap-1.5">
+                  <i class="fa-solid fa-plug text-slate-400"></i> Puerto & Modo:
+                </span>
+                <span id="dash-device-port" class="font-mono font-bold text-slate-800">9095 (ADMS Push)</span>
+              </div>
+              <div class="flex items-center justify-between py-1.5 px-3 rounded-lg bg-slate-50 border border-slate-100">
+                <span class="text-slate-500 font-medium flex items-center gap-1.5">
+                  <i class="fa-solid fa-arrows-rotate text-slate-400"></i> Última Sincronización:
+                </span>
+                <span id="dash-device-last-sync" class="font-mono font-semibold text-[#001B71]">--:--</span>
+              </div>
+            </div>
+
+            <!-- Terminal Actions -->
+            <div class="mt-5 grid grid-cols-2 gap-2">
+              <button onclick="runDiagnosticForFirstDevice()" class="bg-[#001B71] hover:bg-[#00155a] text-white text-xs font-bold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition shadow-sm">
+                <i class="fa-solid fa-stethoscope text-orange-300"></i>
+                <span>Diagnosticar</span>
+              </button>
+              <button onclick="switchTab('devices')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition border border-slate-200">
+                <i class="fa-solid fa-sliders text-slate-500"></i>
+                <span>Gestionar</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- QUICK ACCESS MODULES CARD -->
+          <div class="bg-white rounded-2xl p-5 lg:p-6 shadow-sm border border-slate-200/80">
+            <h4 class="font-bold text-slate-900 text-sm pb-3 border-b border-slate-100 flex items-center gap-2">
+              <i class="fa-solid fa-bolt text-[#EE7623]"></i>
+              Accesos Operativos Rápidos
+            </h4>
+            <div class="mt-3 space-y-2">
+              <button onclick="switchTab('employees'); openEmployeeModal();" class="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition text-left group">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-blue-50 text-[#001B71] flex items-center justify-center text-xs group-hover:scale-105 transition">
+                    <i class="fa-solid fa-user-plus"></i>
+                  </div>
+                  <div>
+                    <span class="text-xs font-bold text-slate-800 block">Nuevo Empleado</span>
+                    <span class="text-[10px] text-slate-400">Alta de colaborador y PIN</span>
+                  </div>
+                </div>
+                <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-[#001B71] group-hover:translate-x-0.5 transition"></i>
+              </button>
+
+              <button onclick="switchTab('shifts')" class="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition text-left group">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-orange-50 text-[#EE7623] flex items-center justify-center text-xs group-hover:scale-105 transition">
+                    <i class="fa-solid fa-clock"></i>
+                  </div>
+                  <div>
+                    <span class="text-xs font-bold text-slate-800 block">Turnos & Horarios</span>
+                    <span class="text-[10px] text-slate-400">Tolerancias y jornadas</span>
+                  </div>
+                </div>
+                <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-[#EE7623] group-hover:translate-x-0.5 transition"></i>
+              </button>
+
+              <button onclick="switchTab('raw_logs')" class="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition text-left group">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs group-hover:scale-105 transition">
+                    <i class="fa-solid fa-list-check"></i>
+                  </div>
+                  <div>
+                    <span class="text-xs font-bold text-slate-800 block">Marcaciones Crudas</span>
+                    <span class="text-[10px] text-slate-400">Auditoría completa de logs</span>
+                  </div>
+                </div>
+                <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition"></i>
+              </button>
+
+              <button onclick="switchTab('reports')" class="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200 transition text-left group">
+                <div class="flex items-center gap-3">
+                  <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center text-xs group-hover:scale-105 transition">
+                    <i class="fa-solid fa-file-invoice"></i>
+                  </div>
+                  <div>
+                    <span class="text-xs font-bold text-slate-800 block">Generar Reportes</span>
+                    <span class="text-[10px] text-slate-400">Exportar Excel y PDF</span>
+                  </div>
+                </div>
+                <i class="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-purple-600 group-hover:translate-x-0.5 transition"></i>
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN: LIVE RECENT PUNCHES STREAM (8 COLS / 9 COLS ON 2XL) -->
+        <div class="lg:col-span-8 2xl:col-span-9 space-y-6">
+
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+            <!-- Feed Header -->
+            <div class="p-5 lg:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-white">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-[#EE7623]/10 text-[#EE7623] flex items-center justify-center text-lg">
+                  <i class="fa-solid fa-satellite-dish animate-pulse"></i>
+                </div>
+                <div>
+                  <h4 class="font-bold text-slate-900 text-base flex items-center gap-2">
+                    Feed de Marcaciones en Tiempo Real
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                      LIVE
+                    </span>
+                  </h4>
+                  <p class="text-xs text-slate-400">Stream de registros biométricos capturados por el SenseFace 2A</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button onclick="loadRecentPunches(); showToast('Feed actualizado', 'info');" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl text-slate-700 bg-slate-100 hover:bg-slate-200 transition border border-slate-200">
+                  <i class="fa-solid fa-arrows-rotate"></i>
+                  <span class="hidden sm:inline">Refrescar</span>
+                </button>
+                <button onclick="syncPunches()" class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl text-white bg-[#EE7623] hover:bg-[#d86113] active:scale-95 transition shadow-sm">
+                  <i class="fa-solid fa-cloud-arrow-down"></i>
+                  <span>Sincronizar</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Feed Table Container -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead>
+                  <tr class="bg-slate-50/80 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                    <th class="py-3 px-4">Hora / Fecha</th>
+                    <th class="py-3 px-4">Colaborador</th>
+                    <th class="py-3 px-4">PIN</th>
+                    <th class="py-3 px-4">Evento</th>
+                    <th class="py-3 px-4">Método</th>
+                    <th class="py-3 px-4">Origen Red</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-recent-punches-table" class="divide-y divide-slate-100">
+                  <tr>
+                    <td colspan="6" class="text-center py-10 text-slate-400">
+                      <i class="fa-solid fa-circle-notch fa-spin text-lg text-[#001B71] mb-2 block"></i>
+                      <span>Cargando registros biométricos...</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Feed Footer -->
+            <div class="p-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span class="text-slate-500 font-medium">Mostrando las 10 marcaciones más recientes</span>
+              <button onclick="switchTab('raw_logs')" class="font-bold text-[#001B71] hover:text-[#EE7623] inline-flex items-center gap-1 transition">
+                <span>Ver historial completo de marcaciones</span>
+                <i class="fa-solid fa-arrow-right"></i>
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 2: DISPOSITIVOS (ZKTeco SenseFace 2A) -->
+    <!-- ========================================================================= -->
+    <div id="tab-devices" class="tab-content hidden space-y-6">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div>
+          <h3 class="text-lg font-bold text-slate-800">Dispositivos Biométricos ZKTeco</h3>
+          <p class="text-xs text-slate-500">Gestión de conexión, diagnóstico de hardware y sincronización del SenseFace 2A.</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="openDeviceModal()" class="bg-zkblue-600 hover:bg-zkblue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition shadow">
+            <i class="fa-solid fa-plus"></i> Registrar Dispositivo
+          </button>
+          <button onclick="openScanLanModal()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition">
+            <i class="fa-solid fa-radar"></i> Escanear Red Local
+          </button>
+        </div>
+      </div>
+
+      <!-- Device Cards Grid -->
+      <div id="devices-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <!-- Guía de Configuración SenseFace 2A -->
+      <div class="bg-sky-50 border border-sky-200 rounded-xl p-5">
+        <h4 class="font-bold text-sky-900 flex items-center gap-2 mb-2">
+          <i class="fa-solid fa-circle-info text-sky-600"></i> Guía Rápida para Conectar tu ZKTeco SenseFace 2A
+        </h4>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-sky-800">
+          <div class="bg-white p-4 rounded-lg border border-sky-100 shadow-sm">
+            <span class="font-bold text-sky-900 block mb-1">Opción A: Conexión Directa Pull TCP/IP (Recomendada en LAN)</span>
+            <ol class="list-decimal list-inside space-y-1">
+              <li>En la pantalla del SenseFace 2A, entra a <b>Menú &rarr; Comunicaciones &rarr; Red</b>.</li>
+              <li>Asigna una IP fija (ej. <code>192.168.102.150</code>) dentro de tu subred local.</li>
+              <li>Asegúrate de que la <b>Clave de Comunicación (CommKey)</b> sea <code>0</code> (o anótala).</li>
+              <li>Haz clic en el botón <b>"Diagnosticar Conexión"</b> arriba para verificar el puerto 4370.</li>
+            </ol>
+          </div>
+          <div class="bg-white p-4 rounded-lg border border-sky-100 shadow-sm">
+            <span class="font-bold text-sky-900 block mb-1">Opción B: Modo Push ADMS en Tiempo Real (Nube / Servidor)</span>
+            <ol class="list-decimal list-inside space-y-1">
+              <li>En el SenseFace 2A, ve a <b>Menú &rarr; Red &rarr; Conf. Srvr. de Nube</b>.</li>
+              <li><b>Dirección Servidor:</b> La IP de tu PC/servidor donde corre Docker (ej. <code>192.168.102.114</code>).</li>
+              <li><b>Puerto del Servidor:</b> <code>9095</code>.</li>
+              <li><b>Modo de Servidor:</b> <code>ADMS</code>.</li>
+              <li>¡El biométrico enviará cada marcación en milisegundos a <code>/iclock/cdata</code> automáticamente!</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 3: EMPLEADOS -->
+    <!-- ========================================================================= -->
+    <div id="tab-employees" class="tab-content hidden space-y-4">
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <!-- Fila Superior: Título y Botones de Acción -->
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div>
+            <h3 class="text-lg font-bold text-slate-800">Catálogo de Empleados y Biometría</h3>
+            <p class="text-xs text-slate-500">Administra el personal, sus credenciales biométricas y turnos de trabajo asignados.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-sync-two-way" onclick="syncTwoWay()" class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow" title="Envía empleados editados hacia el biométrico y descarga altas hechas en el equipo">
+              <i class="fa-solid fa-arrows-split-up-and-left"></i> Sincronizar Doble Vía
+            </button>
+            <button onclick="openEmployeeModal()" class="bg-zkblue-600 hover:bg-zkblue-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow">
+              <i class="fa-solid fa-user-plus"></i> Nuevo Empleado
+            </button>
+            <button onclick="openImportEmployeesModal()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow">
+              <i class="fa-solid fa-file-excel"></i> Importar Excel/CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra de Filtros -->
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- Búsqueda rápida con icono -->
+            <div class="relative w-64 sm:w-72">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="employee-search-input" onkeyup="filterEmployeesTable()" placeholder="Buscar por nombre, código o PIN..." class="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-zkblue-500 bg-white">
+            </div>
+
+            <!-- Filtro por Turno / Jornada -->
+            <div class="flex items-center gap-1.5 text-xs">
+              <span class="text-slate-500 font-medium flex items-center gap-1"><i class="fa-solid fa-clock text-slate-400"></i> Turno:</span>
+              <select id="employee-shift-filter" onchange="filterEmployeesTable()" class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-zkblue-500 font-medium text-slate-700">
+                <option value="">Todos los Turnos / Jornadas</option>
+              </select>
+            </div>
+
+            <!-- Filtro por Horas Extras Feriados / FDS -->
+            <div class="flex items-center gap-1.5 text-xs">
+              <span class="text-slate-500 font-medium flex items-center gap-1"><i class="fa-solid fa-star text-amber-500"></i> Feriados / FDS:</span>
+              <select id="employee-holiday-ot-filter" onchange="filterEmployeesTable()" class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-zkblue-500 font-medium text-slate-700">
+                <option value="">Todas las Reglas</option>
+                <option value="100">⭐ Solo 100% Feriados y FDS</option>
+                <option value="normal">Solo Normal (8h Base)</option>
+              </select>
+            </div>
+
+            <!-- Filtro por Estado (Activo / Inactivo) -->
+            <div class="flex items-center gap-1.5 text-xs">
+              <span class="text-slate-500 font-medium flex items-center gap-1"><i class="fa-solid fa-user-check text-slate-400"></i> Estado:</span>
+              <select id="employee-status-filter" onchange="filterEmployeesTable()" class="text-xs px-3 py-1.5 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-zkblue-500 font-medium text-slate-700">
+                <option value="">Todos los Estados</option>
+                <option value="active">Solo Activos</option>
+                <option value="inactive">Solo Inactivos</option>
+              </select>
+            </div>
+
+            <!-- Botón Limpiar Filtro -->
+            <button type="button" onclick="clearEmployeeFilters()" class="text-xs text-slate-500 hover:text-slate-700 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-medium transition flex items-center gap-1" title="Restablecer filtros">
+              <i class="fa-solid fa-rotate-left text-[10px]"></i> Limpiar
+            </button>
+          </div>
+
+          <!-- Contador de Empleados filtrados -->
+          <div class="flex items-center gap-2">
+            <span id="employees-filter-count" class="text-xs font-semibold text-slate-600 bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Employees Table -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-4">Nombre Completo</th>
+                <th class="py-3 px-4">Departamento</th>
+                <th class="py-3 px-4">Biometría</th>
+                <th class="py-3 px-4">Estado</th>
+                <th class="py-3 px-4">Feriados y FDS</th>
+                <th class="py-3 px-4">Turnos</th>
+                <th class="py-3 px-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="employees-table-body" class="divide-y divide-slate-100">
+              <tr><td colspan="7" class="text-center py-6 text-slate-400">Cargando empleados...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <!-- Paginación de Empleados (25 por página) -->
+        <div id="employees-pagination" class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+          <div id="employees-pagination-info">Mostrando 0 de 0 empleados</div>
+          <div class="flex items-center gap-1" id="employees-pagination-controls"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 4: TURNOS Y HORARIOS -->
+    <!-- ========================================================================= -->
+    <div id="tab-shifts" class="tab-content hidden space-y-6">
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div>
+          <h3 class="text-lg font-bold text-slate-800">Configuración de Turnos y Jornadas</h3>
+          <p class="text-xs text-slate-500">Configura horarios fijos, turnos nocturnos (que cruzan medianoche), tolerancias de atraso y descansos.</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="openShiftModal()" class="bg-zkblue-600 hover:bg-zkblue-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition shadow">
+            <i class="fa-solid fa-plus"></i> Crear Nuevo Turno
+          </button>
+          <button onclick="openAssignShiftModal()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition">
+            <i class="fa-solid fa-user-clock"></i> Asignar Turno a Empleado
+          </button>
+        </div>
+      </div>
+
+      <!-- Shifts Grid -->
+      <div id="shifts-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB: FERIADOS Y DÍAS NO LABORABLES -->
+    <!-- ========================================================================= -->
+    <div id="tab-holidays" class="tab-content hidden space-y-6">
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <div class="flex items-center gap-3">
+            <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-calendar-day text-amber-500"></i> Feriados Oficiales y Calendario Laboral
+            </h3>
+            <span id="holidays-count-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">0 feriados</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Configuración de días no laborables para cálculo automático de recargo al 100% (columna independiente en reportes) y justificación de asistencia.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button onclick="openHolidayModal()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition shadow-sm">
+            <i class="fa-solid fa-plus"></i> Registrar Feriado
+          </button>
+        </div>
+      </div>
+
+      <!-- Holidays Table Card -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200 font-semibold uppercase tracking-wider text-[11px]">
+                <th class="py-3 px-4">Fecha</th>
+                <th class="py-3 px-4">Día de la Semana</th>
+                <th class="py-3 px-4">Nombre del Feriado</th>
+                <th class="py-3 px-4">Tipo de Recurrencia</th>
+                <th class="py-3 px-4">Regla de Pago</th>
+                <th class="py-3 px-4 text-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="holidays-table-body" class="divide-y divide-slate-100 text-slate-700">
+              <tr><td colspan="6" class="text-center py-8 text-slate-400">Cargando feriados oficiales...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 5: MARCACIONES CRUDAS (Logs originales) -->
+    <!-- ========================================================================= -->
+    <div id="tab-raw_logs" class="tab-content hidden space-y-6">
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <div class="flex items-center gap-3">
+              <h3 class="text-lg font-bold text-slate-800">Registro Original de Marcaciones (Forense)</h3>
+              <span id="raw-logs-count-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">Cargando...</span>
+            </div>
+            <p class="text-xs text-slate-500">Historial completo de marcaciones recuperadas del biométrico ZKTeco SenseFace 2A.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-sync-punches-raw" onclick="syncPunches()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow">
+              <i class="fa-solid fa-cloud-arrow-down"></i> Sincronizar Marcaciones
+            </button>
+            <button onclick="openUsbUploadModal()" class="bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow">
+              <i class="fa-solid fa-file-import"></i> Cargar Archivo USB
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra de Filtros y Presets Rápidos -->
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <!-- Presets Rápidos -->
+          <div class="flex items-center gap-1.5 text-xs">
+            <span class="text-slate-400 font-medium mr-1">Rango rápido:</span>
+            <button type="button" onclick="setRawDateFilter('all_year')" class="px-2.5 py-1 rounded-md bg-zkblue-50 text-zkblue-700 hover:bg-zkblue-100 font-semibold border border-zkblue-200 transition">
+              <i class="fa-regular fa-calendar"></i> Todo el Año (2026)
+            </button>
+            <button type="button" onclick="setRawDateFilter('month')" class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium transition">
+              Este Mes
+            </button>
+            <button type="button" onclick="setRawDateFilter('today')" class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium transition">
+              Hoy
+            </button>
+            <button type="button" onclick="setRawDateFilter('all')" class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 font-medium transition">
+              Ver Todas
+            </button>
+          </div>
+
+          <!-- Filtros de Fecha, Colaborador y Búsqueda -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1 text-xs text-slate-500">
+              <span>Desde:</span>
+              <input type="date" id="raw-filter-start" class="text-xs px-2.5 py-1.5 border rounded-lg focus:ring-1 focus:ring-zkblue-500">
+            </div>
+            <div class="flex items-center gap-1 text-xs text-slate-500">
+              <span>Hasta:</span>
+              <input type="date" id="raw-filter-end" class="text-xs px-2.5 py-1.5 border rounded-lg focus:ring-1 focus:ring-zkblue-500">
+            </div>
+            <!-- Selector Desplegable de Empleado -->
+            <div class="flex items-center gap-1 text-xs text-slate-500">
+              <i class="fa-solid fa-user text-slate-400"></i>
+              <select id="raw-filter-employee" onchange="loadRawLogs()" class="text-xs px-2.5 py-1.5 border rounded-lg bg-white font-medium text-slate-800 focus:ring-1 focus:ring-zkblue-500 max-w-[220px]">
+                <option value="">Todos los Empleados</option>
+              </select>
+            </div>
+            <!-- Búsqueda Rápida por Texto -->
+            <div class="relative">
+              <input type="text" id="raw-filter-search" placeholder="Buscar por Nombre, Cédula o PIN..." class="text-xs pl-8 pr-3 py-1.5 border rounded-lg w-56 focus:ring-1 focus:ring-zkblue-500">
+              <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-[11px]"></i>
+            </div>
+            <button onclick="loadRawLogs()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1 transition shadow-xs">
+              <i class="fa-solid fa-filter"></i> Filtrar
+            </button>
+            <button type="button" onclick="resetRawLogsFilters()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition border border-slate-200" title="Restablecer filtros">
+              <i class="fa-solid fa-rotate-left"></i> Limpiar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-4">ID</th>
+                <th class="py-3 px-4">Fecha y Hora</th>
+                <th class="py-3 px-4">Día</th>
+                <th class="py-3 px-4">PIN Biométrico</th>
+                <th class="py-3 px-4">Empleado Asignado</th>
+                <th class="py-3 px-4">Estado Marcación</th>
+                <th class="py-3 px-4">Método Verificación</th>
+                <th class="py-3 px-4">Canal Origen</th>
+              </tr>
+            </thead>
+            <tbody id="raw-logs-table-body" class="divide-y divide-slate-100 font-mono text-xs">
+              <tr><td colspan="8" class="text-center py-6 text-slate-400">Cargando marcaciones crudas...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <!-- Paginación de Marcaciones Crudas (25 por página) -->
+        <div id="raw-logs-pagination" class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+          <div id="raw-logs-pagination-info">Mostrando 0 de 0 marcaciones</div>
+          <div class="flex items-center gap-1" id="raw-logs-pagination-controls"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 6: MOTOR DE ASISTENCIA Y CÁLCULO -->
+    <!-- ========================================================================= -->
+    <div id="tab-attendance" class="tab-content hidden space-y-6">
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <div class="flex items-center gap-3">
+              <h3 class="text-lg font-bold text-slate-800">Motor de Cálculo y Procesamiento de Asistencia</h3>
+              <span id="attendance-count-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">0 registros</span>
+            </div>
+            <p class="text-xs text-slate-500">Interpreta turnos fijos y rotativos, almuerzos, atrasos, horas extras e incidencias.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="triggerAttendanceCalculation()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 py-2 rounded-lg flex items-center gap-2 transition shadow">
+              <i class="fa-solid fa-play"></i> Procesar Asistencia
+            </button>
+            <button onclick="loadAttendanceList()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-2 rounded-lg" title="Actualizar">
+              <i class="fa-solid fa-arrows-rotate"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Barra de Filtros: Fechas, Empleado y Búsqueda -->
+        <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <div class="flex items-center gap-1.5 text-slate-500">
+              <span class="font-medium">Desde:</span>
+              <input type="date" id="calc-start-date" class="text-xs px-2.5 py-1.5 border rounded-lg focus:ring-1 focus:ring-zkblue-500">
+            </div>
+            <div class="flex items-center gap-1.5 text-slate-500">
+              <span class="font-medium">Hasta:</span>
+              <input type="date" id="calc-end-date" class="text-xs px-2.5 py-1.5 border rounded-lg focus:ring-1 focus:ring-zkblue-500">
+            </div>
+            <div class="flex items-center gap-1.5 text-slate-500">
+              <span class="font-medium">Empleado:</span>
+              <select id="calc-employee-id" onchange="loadAttendanceList()" class="text-xs px-2.5 py-1.5 border rounded-lg bg-white max-w-[220px] focus:ring-1 focus:ring-zkblue-500">
+                <option value="">Todos los Empleados</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="relative">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="attendance-filter-search" oninput="filterAttendanceList()" placeholder="Filtrar por nombre, código..." class="text-xs pl-8 pr-3 py-1.5 border rounded-lg w-56 focus:ring-1 focus:ring-zkblue-500">
+            </div>
+            <button onclick="loadAttendanceList()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1 transition">
+              <i class="fa-solid fa-filter"></i> Filtrar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Processed Attendance Table -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-500 text-xs uppercase font-semibold border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-3">Fecha</th>
+                <th class="py-3 px-3">Empleado</th>
+                <th class="py-3 px-3">Origen / Motivo</th>
+                <th class="py-3 px-3">Turno</th>
+                <th class="py-3 px-2">Entrada</th>
+                <th class="py-3 px-2">Salida</th>
+                <th class="py-3 px-2">Alm. Desc.</th>
+                <th class="py-3 px-2">H. Norm.</th>
+                <th class="py-3 px-2 text-indigo-700">Ext 25%</th>
+                <th class="py-3 px-2 text-amber-700">Ext 50%</th>
+                <th class="py-3 px-2 text-rose-700">Ext 100%</th>
+                <th class="py-3 px-2 text-emerald-800">Total Horas</th>
+                <th class="py-3 px-2">Atraso</th>
+                <th class="py-3 px-3">Estado</th>
+                <th class="py-3 px-3 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="attendance-processed-table-body" class="divide-y divide-slate-100 text-xs">
+              <tr><td colspan="15" class="text-center py-6 text-slate-400">Cargando resultados de cálculo...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <!-- Paginación de Asistencia Procesada (25 por página) -->
+        <div id="attendance-pagination" class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+          <div id="attendance-pagination-info">Mostrando 0 de 0 registros</div>
+          <div class="flex items-center gap-1" id="attendance-pagination-controls"></div>
+        </div>
+      </div>
+
+      <!-- PERMISOS Y VACACIONES -->
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div class="xl:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-umbrella-beach text-sky-600"></i> Permisos y Vacaciones</h3>
+              <p class="text-xs text-slate-500">Un día con permiso aprobado no genera ausencia, atraso ni horas extra.</p>
+            </div>
+            <button onclick="openLeaveForm()" data-write-module="attendance" class="bg-zkblue-600 hover:bg-zkblue-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-2 transition shadow">
+              <i class="fa-solid fa-plus"></i> Registrar Permiso
+            </button>
+          </div>
+          <div id="leave-form" class="hidden p-4 border-b border-slate-100 bg-slate-50 grid grid-cols-1 md:grid-cols-6 gap-3 text-xs">
+            <div class="md:col-span-2">
+              <label class="block font-semibold text-slate-600 mb-1">Empleado</label>
+              <select id="leave-employee" class="w-full px-2.5 py-1.5 border rounded-lg bg-white"></select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Tipo</label>
+              <select id="leave-type" class="w-full px-2.5 py-1.5 border rounded-lg bg-white">
+                <option value="vacaciones">Vacaciones</option>
+                <option value="medico">Médico</option>
+                <option value="personal">Personal</option>
+                <option value="calamidad">Calamidad</option>
+                <option value="maternidad">Maternidad</option>
+                <option value="paternidad">Paternidad</option>
+                <option value="comision">Comisión de servicio</option>
+                <option value="otro">Otro</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Desde</label>
+              <input type="date" id="leave-start" class="w-full px-2.5 py-1.5 border rounded-lg">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Hasta</label>
+              <input type="date" id="leave-end" class="w-full px-2.5 py-1.5 border rounded-lg">
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1">Estado</label>
+              <select id="leave-status" class="w-full px-2.5 py-1.5 border rounded-lg bg-white">
+                <option value="approved">Aprobado</option>
+                <option value="pending">Pendiente</option>
+                <option value="rejected">Rechazado</option>
+              </select>
+            </div>
+            <div class="md:col-span-5">
+              <label class="block font-semibold text-slate-600 mb-1">Motivo</label>
+              <input type="text" id="leave-reason" maxlength="250" class="w-full px-2.5 py-1.5 border rounded-lg" placeholder="Detalle o número de certificado">
+            </div>
+            <div class="flex items-end gap-2">
+              <button onclick="saveLeave()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-2 rounded-lg">Guardar</button>
+              <button onclick="closeLeaveForm()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold px-3 py-2 rounded-lg">Cancelar</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-80">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 sticky top-0">
+                <tr><th class="py-2.5 px-3">Empleado</th><th class="py-2.5 px-3">Tipo</th><th class="py-2.5 px-3">Desde</th><th class="py-2.5 px-3">Hasta</th><th class="py-2.5 px-3">Estado</th><th class="py-2.5 px-3">Motivo</th><th class="py-2.5 px-3 text-right">Acción</th></tr>
+              </thead>
+              <tbody id="leaves-table-body" class="divide-y divide-slate-100">
+                <tr><td colspan="7" class="text-center py-5 text-slate-400">Sin permisos registrados</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- PERÍODOS DE NÓMINA CERRADOS -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-4 border-b border-slate-100">
+            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-lock text-amber-600"></i> Cierre de Nómina</h3>
+            <p class="text-xs text-slate-500">Un período cerrado ya no se recalcula ni se puede corregir, para que los meses pagados no cambien.</p>
+          </div>
+          <div class="p-4 space-y-2 text-xs border-b border-slate-100" data-admin-only="1">
+            <input type="text" id="period-name" maxlength="100" placeholder="Nombre (ej. Noviembre 2026)" class="w-full px-2.5 py-1.5 border rounded-lg">
+            <div class="flex gap-2">
+              <input type="date" id="period-start" class="flex-1 px-2.5 py-1.5 border rounded-lg">
+              <input type="date" id="period-end" class="flex-1 px-2.5 py-1.5 border rounded-lg">
+            </div>
+            <button onclick="closePayrollPeriod()" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold px-3 py-2 rounded-lg flex items-center justify-center gap-2">
+              <i class="fa-solid fa-lock"></i> Cerrar Período
+            </button>
+          </div>
+          <ul id="periods-list" class="divide-y divide-slate-100 text-xs max-h-64 overflow-y-auto">
+            <li class="p-4 text-center text-slate-400">Sin períodos cerrados</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 7: REPORTES PERSONALIZADOS -->
+    <!-- ========================================================================= -->
+    <div id="tab-reports" class="tab-content hidden space-y-6">
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div>
+          <h3 class="text-lg font-bold text-slate-800">Generador de Reportes Oficiales</h3>
+          <p class="text-xs text-slate-500">11 tipos de reportes con filtros por fecha, empleado y departamento. Exportación directa a Excel y PDF profesional.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de Reporte:</label>
+            <select id="report-type-select" class="w-full text-xs px-3 py-2 border rounded-lg bg-white focus:ring-2 focus:ring-zkblue-500">
+              <option value="diario">A. Reporte Diario de Asistencia</option>
+              <option value="mensual_empleado">B. Reporte Mensual por Empleado</option>
+              <option value="consolidado_departamento">C. Reporte Consolidado por Depto.</option>
+              <option value="marcaciones_detalladas">D. Reporte Detallado de Marcaciones</option>
+              <option value="atrasos">E. Reporte de Atrasos</option>
+              <option value="salidas_anticipadas">F. Reporte de Salidas Anticipadas</option>
+              <option value="ausencias_faltas">G. Reporte de Ausencias y Faltas</option>
+              <option value="horas_trabajadas">H. Reporte de Horas Trabajadas</option>
+              <option value="horas_extras">I. Reporte de Horas Extras</option>
+              <option value="incidencias_pendientes">J. Reporte de Incidencias Pendientes</option>
+              <option value="sincronizacion_dispositivos">K. Reporte de Sincronización</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Desde:</label>
+            <input type="date" id="report-start-date" class="w-full text-xs px-3 py-2 border rounded-lg">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Hasta:</label>
+            <input type="date" id="report-end-date" class="w-full text-xs px-3 py-2 border rounded-lg">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Departamento:</label>
+            <select id="report-department-select" onchange="onReportDepartmentChange()" class="w-full text-xs px-3 py-2 border rounded-lg bg-white">
+              <option value="">Todos los Departamentos</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Empleado:</label>
+            <select id="report-employee-select" class="w-full text-xs px-3 py-2 border rounded-lg bg-white focus:ring-2 focus:ring-zkblue-500">
+              <option value="">Todos los Empleados</option>
+            </select>
+          </div>
+
+          <div class="flex items-end gap-2">
+            <button onclick="previewReport()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold py-2 rounded-lg flex items-center justify-center gap-1 transition">
+              <i class="fa-solid fa-eye"></i> Vista Previa
+            </button>
+            <button onclick="exportReport('excel')" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 transition" title="Exportar a Excel">
+              <i class="fa-solid fa-file-excel"></i> Excel
+            </button>
+            <button onclick="exportReport('pdf')" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 transition" title="Exportar a PDF">
+              <i class="fa-solid fa-file-pdf"></i> PDF
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Report Preview Container -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden p-5">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-slate-100">
+          <div>
+            <h4 id="report-preview-title" class="font-bold text-slate-800">Vista Previa del Reporte</h4>
+            <p id="report-preview-subtitle" class="text-[11px] text-slate-400">Agrupado por colaborador y ordenado cronológicamente por fecha</p>
+          </div>
+          <div class="flex items-center gap-3 w-full sm:w-auto">
+            <div class="relative flex-1 sm:w-64">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="report-filter-search" oninput="filterReportPreview()" placeholder="Buscar en reporte..." class="w-full pl-8 pr-3 py-1.5 border rounded-lg text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-zkblue-500">
+            </div>
+            <span id="report-preview-count" class="text-xs text-zkblue-700 font-bold bg-sky-50 px-2.5 py-1 rounded-full border border-sky-200 shrink-0">0 registros</span>
+          </div>
+        </div>
+        <div class="overflow-x-auto mt-4">
+          <table class="w-full text-left text-xs">
+            <thead id="report-preview-thead" class="bg-slate-100 text-slate-600 uppercase font-semibold">
+              <tr><th class="py-2.5 px-3">Haga clic en "Vista Previa" para cargar los datos</th></tr>
+            </thead>
+            <tbody id="report-preview-tbody" class="divide-y divide-slate-100">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB: GESTIÓN DE USUARIOS DEL PANEL (RBAC) -->
+    <!-- ========================================================================= -->
+    <div id="tab-users" class="tab-content hidden space-y-6">
+      <!-- Encabezado de Sección -->
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <div>
+          <h3 class="text-lg font-black text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-users-gear text-purple-600"></i> Gestión de Usuarios y Roles (RBAC)
+          </h3>
+          <p class="text-xs text-slate-500 mt-1">Crea y administra los operadores del panel de asistencia, asignando rol de Administrador o Usuario con acceso a módulos específicos.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button onclick="loadPanelUsers()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-2 transition shadow-sm">
+            <i class="fa-solid fa-arrows-rotate"></i> Actualizar
+          </button>
+          <button onclick="openCreateUserModal()" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-xl flex items-center gap-2 transition shadow-md hover:shadow-lg">
+            <i class="fa-solid fa-user-plus"></i> + Nuevo Usuario
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabla Principal de Usuarios -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+            <i class="fa-solid fa-shield-halved text-purple-600"></i> Cuentas Registradas en el Sistema
+          </span>
+          <span class="text-xs text-slate-500">Solo administradores pueden crear o modificar usuarios</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+              <tr>
+                <th class="py-3 px-4">Usuario</th>
+                <th class="py-3 px-4">Nombre / Contacto</th>
+                <th class="py-3 px-4">Rol de Acceso</th>
+                <th class="py-3 px-4">Módulos Asignados</th>
+                <th class="py-3 px-4">Estado</th>
+                <th class="py-3 px-4 text-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="users-table-body" class="divide-y divide-slate-100">
+              <tr><td colspan="6" class="text-center py-8 text-slate-400">Cargando usuarios...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 8: SEGURIDAD, AUDITORÍA Y BACKUPS -->
+    <!-- ========================================================================= -->
+    <div id="tab-system" class="tab-content hidden space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- PostgreSQL .backup & S3 Automated Cloud Backup Panel -->
+        <div class="md:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
+            <div>
+              <div class="flex items-center gap-3">
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                  <i class="fa-solid fa-cloud-arrow-up text-zkblue-600"></i> Programación de Respaldos Automáticos en la Nube (PostgreSQL & S3)
+                </h3>
+                <span id="backup-status-pill" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  Programado: 21:00 diaria
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 mt-1">Genera automáticamente un archivo <strong>.backup</strong> nativo de PostgreSQL comprimido, lo sube a tu Bucket de Amazon S3 y notifica al Webhook configurado.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="downloadPgBackup()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold py-2 px-3 rounded-lg flex items-center gap-1.5 transition border border-slate-300" title="Descargar archivo .backup nativo de PostgreSQL en tu computadora">
+                <i class="fa-solid fa-file-arrow-down text-zkblue-600"></i> Descargar .backup Ahora
+              </button>
+              <button type="button" onclick="runBackupPipelineNow()" id="btn-run-backup-now" class="bg-zkblue-600 hover:bg-zkblue-700 text-white text-xs font-semibold py-2 px-3.5 rounded-lg flex items-center gap-1.5 transition shadow-sm" title="Ejecutar volcado, subida a S3 y webhook en este instante">
+                <i class="fa-solid fa-play"></i> Ejecutar Todo Ahora
+              </button>
+            </div>
+          </div>
+
+          <!-- Settings Form -->
+          <form id="backup-settings-form" onsubmit="saveBackupSettings(event)" class="space-y-5 text-xs">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              
+              <!-- Left Column: Scheduler & Bucket -->
+              <div class="space-y-4 bg-slate-50/70 p-4 rounded-xl border border-slate-200">
+                <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+                  <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-clock text-amber-500"></i> 1. Horario y Parámetros del Bucket
+                  </span>
+                  <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" id="backup-enabled-checkbox" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+                    <span class="font-semibold text-slate-700">Activar Respaldo Diario</span>
+                  </label>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Hora de Ejecución Diaria:</label>
+                    <input type="time" id="backup-schedule-time" value="21:00" class="w-full px-3 py-2 border rounded-lg font-mono bg-white">
+                  </div>
+                  <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Formato de Respaldo:</label>
+                    <input type="text" readonly value="PostgreSQL Custom (.backup)" class="w-full px-3 py-2 border rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px]">
+                  </div>
+                </div>
+
+                <div class="pt-1">
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="font-semibold text-slate-700">Nombre del Bucket S3 (Hetzner / AWS) *:</label>
+                    <label class="flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                      <input type="checkbox" id="backup-s3-enabled-checkbox" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+                      <span>Subir a S3</span>
+                    </label>
+                  </div>
+                  <input type="text" id="backup-s3-bucket" placeholder="ej. mi-bucket-backups" class="w-full px-3 py-2 border rounded-lg bg-white font-mono">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Región / Ubicación:</label>
+                    <input type="text" id="backup-s3-region" value="fsn1" placeholder="fsn1, nbg1, hel1 o us-east-1" class="w-full px-3 py-2 border rounded-lg bg-white font-mono">
+                  </div>
+                  <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Carpeta / Prefijo:</label>
+                    <input type="text" id="backup-s3-prefix" value="backups/" placeholder="backups/" class="w-full px-3 py-2 border rounded-lg bg-white font-mono">
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1" title="Para Hetzner Object Storage ingresa la URL de tu endpoint">
+                    Endpoint S3 de Hetzner (o servicio compatible):
+                  </label>
+                  <input type="text" id="backup-s3-endpoint" placeholder="ej. https://fsn1.your-objectstorage.com o https://nbg1.your-objectstorage.com" class="w-full px-3 py-2 border rounded-lg bg-white text-[11px] font-mono">
+                  <p class="text-[10px] text-slate-500 mt-1">En Hetzner, copia la URL de tu Object Storage (Falkenstein: <code class="text-slate-700 font-mono">fsn1.your-objectstorage.com</code>, Nuremberg: <code class="text-slate-700 font-mono">nbg1.your-objectstorage.com</code>, Helsinki: <code class="text-slate-700 font-mono">hel1.your-objectstorage.com</code>).</p>
+                </div>
+              </div>
+
+              <!-- Right Column: S3 Credentials & Webhook -->
+              <div class="space-y-4 bg-slate-50/70 p-4 rounded-xl border border-slate-200">
+                <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+                  <span class="font-bold text-slate-800 flex items-center gap-1.5">
+                    <i class="fa-solid fa-key text-zkblue-600"></i> 2. Credenciales y Notificación Webhook
+                  </span>
+                  <span class="text-[11px] text-slate-500">Cifrado Seguro</span>
+                </div>
+
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">AWS Access Key ID *:</label>
+                  <input type="text" id="backup-s3-access-key" placeholder="AKIAIOSFODNN7EXAMPLE" class="w-full px-3 py-2 border rounded-lg bg-white font-mono">
+                </div>
+
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">AWS Secret Access Key *:</label>
+                  <div class="relative">
+                    <input type="password" id="backup-s3-secret-key" placeholder="••••••••••••••••••••••••••••••••" class="w-full px-3 py-2 border rounded-lg bg-white font-mono pr-10">
+                    <button type="button" onclick="togglePasswordVisibility('backup-s3-secret-key')" class="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600">
+                      <i class="fa-solid fa-eye"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">
+                    <i class="fa-solid fa-paper-plane text-emerald-600 mr-1"></i> URL de Webhook para Notificaciones:
+                  </label>
+                  <input type="url" id="backup-webhook-url" placeholder="https://webhook.site/tu-id (o tu URL de n8n / Make / Slack)" class="w-full px-3 py-2 border rounded-lg bg-white font-mono">
+                  <p class="text-[10px] text-slate-500 mt-1">Al terminar el respaldo diario a las 21:00, el sistema enviará un POST con el estado, nombre del archivo, tamaño MB y confirmación S3.</p>
+                </div>
+
+                <div class="flex items-center gap-2 pt-2">
+                  <button type="button" onclick="testS3ConnectionBtn()" id="btn-test-s3" class="flex-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-semibold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition">
+                    <i class="fa-solid fa-bolt"></i> Probar Conexión S3
+                  </button>
+                  <button type="button" onclick="testWebhookBtn()" id="btn-test-webhook" class="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition">
+                    <i class="fa-solid fa-bell"></i> Probar Webhook
+                  </button>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Action Bar -->
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-3 pt-3 border-t border-slate-100">
+              <div class="flex items-center gap-2 text-xs text-slate-500">
+                <i class="fa-solid fa-shield-halved text-emerald-600"></i>
+                <span>Tus claves de AWS se guardan de forma protegida en PostgreSQL.</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="submit" id="btn-save-backup-settings" class="bg-zkblue-600 hover:bg-zkblue-700 text-white font-bold py-2.5 px-6 rounded-lg shadow-sm transition flex items-center gap-2">
+                  <i class="fa-solid fa-floppy-disk"></i> Guardar Configuración y Activar Alarma
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <!-- History Table -->
+          <div class="pt-4 border-t border-slate-100 space-y-3">
+            <div class="flex justify-between items-center">
+              <h4 class="font-bold text-slate-800 flex items-center gap-2 text-xs">
+                <i class="fa-solid fa-clock-rotate-left text-slate-500"></i> Historial Reciente de Respaldos
+              </h4>
+              <button onclick="loadBackupHistory()" class="text-[11px] text-zkblue-600 hover:underline">
+                <i class="fa-solid fa-arrows-rotate"></i> Actualizar Historial
+              </button>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] border-b border-slate-200">
+                  <tr>
+                    <th class="py-2 px-3">Fecha y Hora</th>
+                    <th class="py-2 px-3">Ejecutor</th>
+                    <th class="py-2 px-3">Detalle del Respaldo</th>
+                    <th class="py-2 px-3 text-center">Estado</th>
+                  </tr>
+                </thead>
+                <tbody id="backup-history-tbody" class="divide-y divide-slate-100">
+                  <tr><td colspan="4" class="text-center py-4 text-slate-400">Cargando historial de respaldos...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Respaldos guardados en el servidor -->
+          <div class="pt-4 border-t border-slate-100 space-y-3">
+            <div class="flex justify-between items-center">
+              <h4 class="font-bold text-slate-800 flex items-center gap-2 text-xs">
+                <i class="fa-solid fa-hard-drive text-slate-500"></i> Respaldos guardados en el servidor (data/backups)
+              </h4>
+              <button onclick="loadBackupFiles()" class="text-[11px] text-zkblue-600 hover:underline">
+                <i class="fa-solid fa-arrows-rotate"></i> Actualizar
+              </button>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] border-b border-slate-200">
+                  <tr><th class="py-2 px-3">Archivo</th><th class="py-2 px-3">Fecha</th><th class="py-2 px-3 text-right">Tamaño</th><th class="py-2 px-3 text-right">Descargar</th></tr>
+                </thead>
+                <tbody id="backup-files-tbody" class="divide-y divide-slate-100">
+                  <tr><td colspan="4" class="text-center py-4 text-slate-400">Sin respaldos guardados</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-[11px] text-slate-500">Restaurar un .backup: <code class="bg-slate-100 px-1 rounded">docker compose exec -T db pg_restore -U bio_user -d biometrico_db --clean --if-exists &lt; data/backups/ARCHIVO.backup</code></p>
+          </div>
+        </div>
+
+        <!-- Technical Architecture Summary -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3 text-xs text-slate-600">
+          <h4 class="font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-circle-check text-emerald-600"></i> Estado del Entorno de Ejecución
+          </h4>
+          <div class="space-y-1.5 font-mono">
+            <div>&bull; Contenedor: <span class="font-semibold text-slate-800">Docker Linux WSL2 (biometrico_app)</span></div>
+            <div>&bull; Base de Datos: <span class="font-semibold text-slate-800">PostgreSQL 16 Relacional</span></div>
+            <div>&bull; Puerto Exposición Web & ADMS: <span class="font-semibold text-slate-800">9090 &rarr; 8000</span></div>
+            <div>&bull; Protocolo Standalone Pull: <span class="font-semibold text-slate-800">Puerto 4370 TCP/UDP</span></div>
+            <div>&bull; Deduplicación: <span class="font-semibold text-emerald-600">Restricción Única Activada</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Security Audit Log Table -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex justify-between items-center">
+          <h4 class="font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-user-shield text-slate-700"></i> Registro de Auditoría de Operaciones
+          </h4>
+          <button onclick="loadAuditLogs()" class="text-xs text-zkblue-600 hover:underline">
+            <i class="fa-solid fa-arrows-rotate"></i> Actualizar
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-4">Fecha/Hora</th>
+                <th class="py-2.5 px-4">Usuario</th>
+                <th class="py-2.5 px-4">Acción</th>
+                <th class="py-2.5 px-4">Entidad</th>
+                <th class="py-2.5 px-4">Detalles</th>
+              </tr>
+            </thead>
+            <tbody id="audit-logs-table-body" class="divide-y divide-slate-100">
+              <tr><td colspan="5" class="text-center py-6 text-slate-400">Cargando auditoría...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Direct Shortcut to Users Management -->
+      <div id="users-management-panel" class="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 p-5 rounded-2xl text-white shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <h4 class="font-bold flex items-center gap-2 text-sm">
+            <i class="fa-solid fa-users-gear text-purple-400 text-lg"></i> Usuarios del Panel y Control de Acceso (RBAC)
+          </h4>
+          <p class="text-xs text-slate-300">Administra las cuentas de usuario y restringe el acceso modular desde la pestaña dedicada.</p>
+        </div>
+        <button onclick="switchTab('users')" class="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold rounded-xl flex items-center gap-2 transition shadow whitespace-nowrap">
+          <span>Abrir Gestión de Usuarios</span> <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB: CONFIGURACIÓN CORPORATIVA Y BRANDING -->
+    <!-- ========================================================================= -->
+    <div id="tab-settings" class="tab-content hidden space-y-6">
+      <!-- Encabezado de Sección -->
+      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center text-sm shadow-sm">
+              <i class="fa-solid fa-gear"></i>
+            </span>
+            Configuración Empresarial y Marca Oficial
+          </h2>
+          <p class="text-xs text-slate-500 mt-1">
+            Personaliza el nombre de tu empresa, logotipos para el sistema y membretes oficiales para exportaciones PDF y Excel.
+          </p>
+        </div>
+        <button onclick="saveCompanySettings()" class="bg-zkblue-600 hover:bg-zkblue-700 active:scale-95 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md transition flex items-center gap-2">
+          <i class="fa-solid fa-floppy-disk"></i> Guardar Configuración
+        </button>
+      </div>
+
+      <form id="company-settings-form" onsubmit="event.preventDefault(); saveCompanySettings();" class="space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+          <!-- Tarjeta 1: Identidad Corporativa -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div class="flex items-center gap-2 pb-3 border-b border-slate-100">
+              <i class="fa-solid fa-building text-sky-600 text-sm"></i>
+              <h3 class="font-bold text-slate-800 text-sm">Identidad Corporativa</h3>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre Comercial / Razón Social <span class="text-rose-500">*</span></label>
+              <input type="text" id="setting-company-name" required class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Ej. Corporación Acme S.A.">
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">RUC / Identificación Fiscal</label>
+              <input type="text" id="setting-tax-id" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Ej. 0991234567001">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Teléfono</label>
+                <input type="text" id="setting-phone" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Ej. (04) 222-3333">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Email RRHH</label>
+                <input type="email" id="setting-email" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="rrhh@empresa.com">
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Dirección Matriz</label>
+              <textarea id="setting-address" rows="2" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Ej. Av. Principal #100 y Calle Secundaria, Guayaquil"></textarea>
+            </div>
+          </div>
+
+          <!-- Tarjeta 2: Logotipos y Favicon -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+            <div class="flex items-center gap-2 pb-3 border-b border-slate-100">
+              <i class="fa-solid fa-image text-amber-500 text-sm"></i>
+              <h3 class="font-bold text-slate-800 text-sm">Logotipo y Favicon</h3>
+            </div>
+
+            <!-- Logotipo Principal -->
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold text-slate-700">Logotipo Oficial (Navbar, Login y Reportes)</label>
+              <div class="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                <div id="setting-logo-preview-box" class="w-20 h-14 bg-white border border-slate-300 rounded-lg flex items-center justify-center p-1 overflow-hidden shrink-0 shadow-sm">
+                  <i id="setting-logo-placeholder" class="fa-solid fa-image text-2xl text-slate-300"></i>
+                  <img id="setting-logo-img" class="hidden max-h-full max-w-full object-contain" src="" alt="Vista previa logo">
+                </div>
+                <div class="flex-1 space-y-1.5">
+                  <input type="file" id="setting-logo-input" accept=".png,.jpg,.jpeg,.svg,.webp" class="hidden" onchange="uploadLogoFile(this)">
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="document.getElementById('setting-logo-input').click()" class="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-sm transition">
+                      <i class="fa-solid fa-arrow-up-from-bracket"></i> Subir Logo
+                    </button>
+                    <button type="button" id="setting-logo-delete-btn" onclick="deleteCompanyLogo()" class="hidden px-2 py-1.5 text-xs text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Eliminar logo">
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  </div>
+                  <p class="text-[10px] text-slate-400">PNG o JPG con fondo transparente sugerido (máx. 5MB).</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Favicon de Pestaña -->
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold text-slate-700">Favicon (Pestaña del Navegador)</label>
+              <div class="flex items-center gap-4 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                <div id="setting-favicon-preview-box" class="w-10 h-10 bg-white border border-slate-300 rounded-lg flex items-center justify-center p-1 overflow-hidden shrink-0 shadow-sm">
+                  <i id="setting-favicon-placeholder" class="fa-solid fa-globe text-lg text-slate-300"></i>
+                  <img id="setting-favicon-img" class="hidden max-h-full max-w-full object-contain" src="" alt="Vista previa favicon">
+                </div>
+                <div class="flex-1 space-y-1.5">
+                  <input type="file" id="setting-favicon-input" accept=".ico,.png,.svg" class="hidden" onchange="uploadFaviconFile(this)">
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="document.getElementById('setting-favicon-input').click()" class="px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-700 shadow-sm transition">
+                      <i class="fa-solid fa-arrow-up-from-bracket"></i> Subir Favicon
+                    </button>
+                    <button type="button" id="setting-favicon-delete-btn" onclick="deleteCompanyFavicon()" class="hidden px-2 py-1.5 text-xs text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Eliminar favicon">
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  </div>
+                  <p class="text-[10px] text-slate-400">Icono cuadrado .ico o .png (16x16 o 32x32 px).</p>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Tarjeta 3: Membretes y Reportes Oficiales -->
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div class="flex items-center gap-2 pb-3 border-b border-slate-100">
+              <i class="fa-solid fa-file-signature text-purple-600 text-sm"></i>
+              <h3 class="font-bold text-slate-800 text-sm">Membretes y Reportes</h3>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Encabezado Secundario de Reportes</label>
+              <input type="text" id="setting-report-header" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Ej. Departamento de Talento Humano - Control de Asistencia">
+              <p class="text-[10px] text-slate-400 mt-1">Aparece bajo el nombre de la empresa en la cabecera de PDFs y Excel.</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Pie de Página Legal (PDF)</label>
+              <input type="text" id="setting-report-footer" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Ej. Documento confidencial generado por BioControl.">
+              <p class="text-[10px] text-slate-400 mt-1">Aparece en el borde inferior de cada página de los PDFs.</p>
+            </div>
+
+            <!-- Switch de Firmas Oficiales -->
+            <div class="pt-2 border-t border-slate-100 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <label for="setting-report-signatures" class="font-bold text-slate-800 text-xs cursor-pointer">Incluir Bloque de Firmas en Reportes</label>
+                  <p class="text-[10px] text-slate-400">Añade 3 casilleros de firma al final de los PDFs y Excel.</p>
+                </div>
+                <input type="checkbox" id="setting-report-signatures" class="w-4 h-4 text-zkblue-600 rounded border-slate-300 focus:ring-zkblue-500 cursor-pointer" onchange="toggleSignaturesConfig(this.checked)">
+              </div>
+
+              <div id="signatures-titles-container" class="space-y-2 hidden pt-2">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-0.5">Título Firma 1 (Izquierda)</label>
+                  <input type="text" id="setting-sig1-title" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Elaborado por (RRHH)">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-0.5">Título Firma 2 (Centro)</label>
+                  <input type="text" id="setting-sig2-title" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Revisado por (Jefatura)">
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-0.5">Título Firma 3 (Derecha)</label>
+                  <input type="text" id="setting-sig3-title" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-zkblue-500 focus:outline-none" placeholder="Aprobado por (Gerencia)">
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="flex justify-end pt-2">
+          <button type="submit" class="bg-zkblue-600 hover:bg-zkblue-700 active:scale-95 text-white text-xs font-bold px-6 py-2.5 rounded-xl shadow-md transition flex items-center gap-2">
+            <i class="fa-solid fa-floppy-disk"></i> Guardar Cambios Corporativos
+          </button>
+        </div>
+      </form>
+    </div>
+
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- MODALS -->
+  <!-- ========================================================================= -->
+
+  <!-- MODAL: DIAGNOSTIC RESULT MODAL -->
+  <div id="diagnostic-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h4 class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-stethoscope text-zkblue-400"></i> Diagnóstico en Tiempo Real ZKTeco
+        </h4>
+        <button onclick="closeModal('diagnostic-modal')" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-4 text-xs">
+        <div id="diag-summary-box" class="p-4 rounded-xl border flex items-start gap-3 bg-slate-50 border-slate-200">
+          <i id="diag-summary-icon" class="fa-solid fa-circle-notch fa-spin text-xl text-zkblue-600 mt-0.5"></i>
+          <div>
+            <h5 id="diag-summary-title" class="font-bold text-slate-800 text-sm">Evaluando dispositivo...</h5>
+            <p id="diag-summary-desc" class="text-slate-500 mt-0.5">Probando conectividad por capas (Ping, TCP 4370, UDP 4370 y handshake ZK)...</p>
+          </div>
+        </div>
+
+        <div class="space-y-2 border-t pt-3">
+          <div class="flex justify-between items-center py-1">
+            <span class="text-slate-600 font-medium">1. Ping (ICMP de Red):</span>
+            <span id="diag-step-ping" class="font-semibold text-slate-400">Pendiente...</span>
+          </div>
+          <div class="flex justify-between items-center py-1">
+            <span class="text-slate-600 font-medium">2. Puerto TCP 4370:</span>
+            <span id="diag-step-tcp" class="font-semibold text-slate-400">Pendiente...</span>
+          </div>
+          <div class="flex justify-between items-center py-1">
+            <span class="text-slate-600 font-medium">3. Puerto UDP 4370:</span>
+            <span id="diag-step-udp" class="font-semibold text-slate-400">Pendiente...</span>
+          </div>
+          <div class="flex justify-between items-center py-1">
+            <span class="text-slate-600 font-medium">4. Handshake Protocolo ZK:</span>
+            <span id="diag-step-zk" class="font-semibold text-slate-400">Pendiente...</span>
+          </div>
+        </div>
+
+        <div id="diag-metadata-box" class="hidden bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1 font-mono text-slate-700">
+          <div>&bull; Hardware: <span id="diag-meta-model" class="font-bold">--</span></div>
+          <div>&bull; N° Serie (SN): <span id="diag-meta-sn">--</span></div>
+          <div>&bull; Firmware: <span id="diag-meta-firmware">--</span></div>
+          <div>&bull; Usuarios Registrados: <span id="diag-meta-users">--</span></div>
+          <div>&bull; Marcaciones Almacenadas: <span id="diag-meta-records">--</span></div>
+          <div>&bull; Latencia: <span id="diag-meta-latency">--</span> ms</div>
+        </div>
+      </div>
+      <div class="bg-slate-50 px-6 py-3 border-t border-slate-100 flex justify-end">
+        <button onclick="closeModal('diagnostic-modal')" class="bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-lg">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTRAR / EDITAR DISPOSITIVO -->
+  <div id="device-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h4 id="device-modal-title" class="font-bold text-sm">Registrar Dispositivo ZKTeco</h4>
+        <button onclick="closeModal('device-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="device-form" onsubmit="saveDevice(event)" class="p-6 space-y-3 text-xs">
+        <input type="hidden" id="dev-form-id">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nombre Descriptivo:</label>
+          <input type="text" id="dev-form-name" required placeholder="ej. Entrada Principal - SenseFace 2A" class="w-full px-3 py-2 border rounded-lg">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Dirección IP del Dispositivo:</label>
+          <input type="text" id="dev-form-ip" required placeholder="ej. 192.168.102.150" class="w-full px-3 py-2 border rounded-lg font-mono">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Puerto (TCP/UDP):</label>
+            <input type="number" id="dev-form-port" value="4370" required class="w-full px-3 py-2 border rounded-lg font-mono">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">CommKey (Clave):</label>
+            <input type="number" id="dev-form-commkey" value="0" required class="w-full px-3 py-2 border rounded-lg font-mono">
+          </div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Modelo:</label>
+          <input type="text" id="dev-form-model" value="SenseFace 2A" class="w-full px-3 py-2 border rounded-lg">
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('device-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-zkblue-600 text-white font-semibold rounded-lg">Guardar Dispositivo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTRAR / EDITAR EMPLEADO -->
+  <div id="employee-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center shrink-0">
+        <div>
+          <h4 id="employee-modal-title" class="font-bold text-sm">Registrar Nuevo Empleado</h4>
+          <p id="employee-modal-subtitle" class="text-[11px] text-slate-400">Ficha del colaborador, credenciales biométricas y turnos asignados</p>
+        </div>
+        <button onclick="closeModal('employee-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-base"></i></button>
+      </div>
+      <form id="employee-form" onsubmit="saveEmployee(event)" class="p-6 space-y-4 text-xs overflow-y-auto flex-1">
+        <input type="hidden" id="emp-form-id">
+
+        <!-- Credenciales Autogeneradas e Inmodificables (Requisitos 1 y 2) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
+              <span>Código Empleado:</span>
+              <span class="text-[10px] text-amber-600 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                <i class="fa-solid fa-lock text-[9px]"></i> Autogenerado (Bloqueado)
+              </span>
+            </label>
+            <div class="relative">
+              <input type="text" id="emp-form-code" readonly required placeholder="Autogenerado por el sistema..." class="w-full px-3 py-2 border rounded-lg font-mono bg-slate-100 text-slate-700 cursor-not-allowed border-slate-300 font-bold focus:outline-none select-none">
+              <i class="fa-solid fa-shield-halved absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            </div>
+            <span class="text-[10px] text-slate-400 mt-1 block">Generado por el sistema, protegido contra edición.</span>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1 flex items-center justify-between">
+              <span>PIN en Biométrico:</span>
+              <span class="text-[10px] text-amber-600 font-bold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                <i class="fa-solid fa-lock text-[9px]"></i> Libre en Biométrico (Bloqueado)
+              </span>
+            </label>
+            <div class="relative">
+              <input type="text" id="emp-form-pin" readonly required placeholder="PIN libre del biométrico..." class="w-full px-3 py-2 border rounded-lg font-mono bg-slate-100 text-slate-700 cursor-not-allowed border-slate-300 font-bold focus:outline-none select-none">
+              <i class="fa-solid fa-fingerprint absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            </div>
+            <span class="text-[10px] text-slate-400 mt-1 block">Primer número de PIN libre detectado en el biométrico.</span>
+          </div>
+        </div>
+
+        <!-- Información Personal y Laboral -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Nombres:</label>
+            <input type="text" id="emp-form-firstname" required placeholder="ej. Juan Carlos" class="w-full px-3 py-2 border rounded-lg bg-white">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Apellidos:</label>
+            <input type="text" id="emp-form-lastname" required placeholder="ej. Pérez Gómez" class="w-full px-3 py-2 border rounded-lg bg-white">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Cédula / DNI:</label>
+            <input type="text" id="emp-form-doc" placeholder="ej. 0923456789" class="w-full px-3 py-2 border rounded-lg bg-white">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Departamento:</label>
+            <select id="emp-form-dept" class="w-full px-3 py-2 border rounded-lg bg-white"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Cargo / Puesto:</label>
+            <input type="text" id="emp-form-position" placeholder="ej. Supervisor Operativo" class="w-full px-3 py-2 border rounded-lg bg-white">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Correo Electrónico:</label>
+            <input type="email" id="emp-form-email" placeholder="ej. juan.perez@empresa.com" class="w-full px-3 py-2 border rounded-lg bg-white">
+          </div>
+        </div>
+
+        <!-- ESTADO DEL EMPLEADO: Activo / Inactivo -->
+        <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+          <label class="flex items-center gap-3 cursor-pointer">
+            <input type="checkbox" id="emp-form-is-active" checked class="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer">
+            <div class="flex-1">
+              <span class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                <i class="fa-solid fa-user-check text-emerald-600 text-xs"></i> Empleado Activo en el Sistema
+              </span>
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                Los empleados inactivos se consideran dados de baja; no generan reportes diarios ni cálculos de asistencia.
+              </p>
+            </div>
+          </label>
+        </div>
+
+        <!-- REGLA DE HORAS EXTRAS: Feriados y Fines de Semana -->
+        <div class="p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" id="emp-form-generates-holiday-ot" class="mt-0.5 w-4 h-4 text-amber-600 rounded border-slate-300 focus:ring-amber-500 cursor-pointer">
+            <div class="flex-1">
+              <div class="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                <i class="fa-solid fa-star text-amber-500 text-xs"></i> Genera Horas Extras al 100% en Feriados y Fines de Semana
+              </div>
+              <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                <span class="font-semibold text-amber-800">Activado (Sí):</span> En feriados oficiales y turnos de fines de semana/planta, <strong>el 100% de las horas trabajadas</strong> se acreditan directamente como Horas Extras al 100% (Columna Feriado 100%), sin computar horas normales ni registrar atraso.<br>
+                <span class="font-semibold text-slate-700">Desactivado (No):</span> Se computan las 8.0 horas normales base con almuerzo y solo el exceso de horas va a Horas Extras.
+              </p>
+            </div>
+          </label>
+        </div>
+
+        <!-- Estado Biométrico en SenseFace 2A (Perfil) -->
+        <div id="emp-bio-section" class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-700">Estado Biométrico en SenseFace 2A:</span>
+            <span id="emp-bio-summary-badge" class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded bg-slate-200 text-slate-700">--</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div id="emp-bio-face-card" class="flex items-center gap-2.5 p-2.5 rounded-lg border bg-white">
+              <div id="emp-bio-face-icon" class="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100 text-slate-400">
+                <i class="fa-solid fa-user text-sm"></i>
+              </div>
+              <div>
+                <div class="font-bold text-slate-700">Rostro</div>
+                <div id="emp-bio-face-text" class="text-[11px] text-slate-500 font-medium">No registrado</div>
+              </div>
+            </div>
+            <div id="emp-bio-finger-card" class="flex items-center gap-2.5 p-2.5 rounded-lg border bg-white">
+              <div id="emp-bio-finger-icon" class="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100 text-slate-400">
+                <i class="fa-solid fa-fingerprint text-sm"></i>
+              </div>
+              <div>
+                <div class="font-bold text-slate-700">Huella Dactilar</div>
+                <div id="emp-bio-finger-text" class="text-[11px] text-slate-500 font-medium">No registrada</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- REQUISITO 3: Jornadas y Turnos Laborales Asignados (Ver, Asignar y Quitar) -->
+        <div id="emp-shifts-section" class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-zkblue-100 text-zkblue-700 flex items-center justify-center text-xs font-bold">
+                <i class="fa-solid fa-business-time text-[11px]"></i>
+              </span>
+              <div>
+                <h5 class="font-bold text-slate-800 text-xs">Jornadas y Turnos Laborales del Colaborador</h5>
+                <span class="text-[10px] text-slate-400 block">Turnos en los cuales el empleado se encuentra activo</span>
+              </div>
+            </div>
+            <span id="emp-shifts-count-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-zkblue-800 border border-sky-200">0 turnos</span>
+          </div>
+
+          <!-- Contenedor dinámico de turnos asignados -->
+          <div id="emp-shifts-list" class="space-y-1.5 min-h-[36px]">
+            <!-- Renderizado dinámicamente -->
+          </div>
+
+          <!-- Formulario para agregar / asignar nuevo turno al colaborador -->
+          <div id="emp-add-shift-box" class="pt-2 border-t border-slate-200/80">
+            <label class="block font-semibold text-slate-700 mb-1 text-[11px]">Asignar Turno / Jornada:</label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <select id="emp-add-shift-select" class="flex-1 px-2.5 py-1.5 border rounded-lg bg-white text-xs">
+                <!-- Opciones de turnos activos -->
+              </select>
+              <input type="date" id="emp-add-shift-from" class="px-2.5 py-1.5 border rounded-lg bg-white text-xs w-full sm:w-36" title="Vigente desde">
+              <button type="button" onclick="addShiftToCurrentEmployee()" class="px-3 py-1.5 bg-zkblue-600 hover:bg-zkblue-500 text-white font-bold rounded-lg text-xs shadow-xs transition flex items-center justify-center gap-1.5 shrink-0">
+                <i class="fa-solid fa-plus text-[10px]"></i> Asignar
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1">
+              <i class="fa-solid fa-circle-info text-sky-600"></i> Admite turnos rotativos simultáneos (ej. Diurno 12h y Nocturno 12h). El sistema auto-asocia la marcación.
+            </p>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('employee-modal')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition">Cancelar</button>
+          <button type="submit" class="px-5 py-2 bg-zkblue-600 hover:bg-zkblue-500 text-white font-bold rounded-lg shadow transition flex items-center gap-1.5">
+            <i class="fa-solid fa-floppy-disk"></i> Guardar Empleado
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTRAR / EDITAR FERIADO -->
+  <div id="holiday-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-amber-600 text-white px-6 py-4 flex justify-between items-center">
+        <h4 id="holiday-modal-title" class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-calendar-plus"></i> Registrar Feriado Oficial
+        </h4>
+        <button onclick="closeModal('holiday-modal')" class="text-amber-200 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="holiday-form" onsubmit="saveHoliday(event)" class="p-6 space-y-4 text-xs">
+        <input type="hidden" id="holiday-form-id" value="">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nombre del Feriado Oficial *:</label>
+          <input type="text" id="holiday-form-name" required placeholder="ej. Primer Grito de Independencia, Navidad" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-amber-500">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Fecha del Feriado *:</label>
+          <input type="date" id="holiday-form-date" required class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-amber-500 font-mono">
+        </div>
+        <div class="p-3 bg-amber-50 rounded-lg border border-amber-200 space-y-2">
+          <div class="flex items-center gap-2">
+            <input type="checkbox" id="holiday-form-recurring" class="rounded text-amber-600 focus:ring-amber-500">
+            <label for="holiday-form-recurring" class="font-semibold text-slate-800">Se repite todos los años en la misma fecha (Anual Recurrente)</label>
+          </div>
+          <p class="text-[11px] text-amber-800 leading-relaxed">
+            <i class="fa-solid fa-circle-info mr-1"></i>
+            Las horas laboradas en esta fecha se computarán automáticamente en la columna independiente <strong>"Feriado 100%"</strong> con recargo de ley.
+          </p>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('holiday-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 font-semibold rounded-lg hover:bg-slate-200 transition">Cancelar</button>
+          <button type="submit" id="holiday-form-submit-btn" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-lg transition shadow-sm">Guardar Feriado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTRAR TURNO -->
+  <div id="shift-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h4 id="shift-modal-title" class="font-bold text-sm">Configurar Nuevo Turno</h4>
+        <button onclick="closeModal('shift-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="shift-form" onsubmit="saveShift(event)" class="p-6 space-y-3 text-xs">
+        <input type="hidden" id="shift-form-id" value="">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Código del Turno:</label>
+          <input type="text" id="shift-form-code" required placeholder="ej. TURNO_NOCTURNO" class="w-full px-3 py-2 border rounded-lg font-mono">
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nombre Descriptivo:</label>
+          <input type="text" id="shift-form-name" required placeholder="ej. Turno Noche (22:00 a 06:00)" class="w-full px-3 py-2 border rounded-lg">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Hora Entrada:</label>
+            <input type="time" id="shift-form-entry" required value="08:00" class="w-full px-3 py-2 border rounded-lg font-mono">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Hora Salida:</label>
+            <input type="time" id="shift-form-exit" required value="17:00" class="w-full px-3 py-2 border rounded-lg font-mono">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Minutos Gracia Atraso:</label>
+            <input type="number" id="shift-form-grace" value="5" class="w-full px-3 py-2 border rounded-lg">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Minutos Descanso (Oficial):</label>
+            <input type="number" id="shift-form-break" value="30" class="w-full px-3 py-2 border rounded-lg">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1" title="Minutos a descontar cuando el empleado no marca las 4 veces de almuerzo">Descanso si no marca almuerzo:</label>
+            <input type="number" id="shift-form-unmarked-break" value="30" class="w-full px-3 py-2 border rounded-lg" placeholder="ej. 30">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1" title="Horas reglamentarias de trabajo efectivo por jornada (ej. 8 horas)">Horas por jornada:</label>
+            <input type="number" id="shift-form-expected-hours" value="8" step="0.5" min="1" max="24" class="w-full px-3 py-2 border rounded-lg" placeholder="ej. 8">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1" title="Determina si el tiempo trabajado que supere las horas de jornada genera sobretiempo">¿Genera Horas Extras?:</label>
+            <select id="shift-form-generates-overtime" class="w-full px-3 py-2 border rounded-lg bg-white">
+              <option value="true">Sí (Calcular sobretiempo)</option>
+              <option value="false">No (Solo tiempo total trabajado)</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2 pt-6">
+            <input type="checkbox" id="shift-form-overnight" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+            <label for="shift-form-overnight" class="font-semibold text-slate-700">Turno Nocturno (Cruza la medianoche)</label>
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('shift-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg">Cancelar</button>
+          <button type="submit" id="shift-form-submit-btn" class="px-4 py-2 bg-zkblue-600 text-white font-semibold rounded-lg">Crear Turno</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ASIGNAR TURNO A EMPLEADOS (INDIVIDUAL O MASIVO) -->
+  <div id="assign-shift-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center shrink-0">
+        <div>
+          <h4 class="font-bold text-sm">Asignación de Turno (Individual o Masiva)</h4>
+          <p class="text-[11px] text-slate-400">Selecciona el turno destino y marca uno o múltiples empleados</p>
+        </div>
+        <button onclick="closeModal('assign-shift-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-base"></i></button>
+      </div>
+      <form id="assign-shift-form" onsubmit="saveShiftAssignment(event)" class="p-5 flex flex-col flex-1 overflow-hidden space-y-3 text-xs">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border shrink-0">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Turno a Asignar:</label>
+            <select id="assign-shift-id" required class="w-full px-3 py-2 border rounded-lg bg-white"></select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Vigente Desde:</label>
+            <input type="date" id="assign-shift-from" required class="w-full px-3 py-2 border rounded-lg bg-white">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Días Laborables:</label>
+            <input type="text" id="assign-shift-days" value="1,2,3,4,5,6,7" class="w-full px-3 py-2 border rounded-lg font-mono bg-white">
+          </div>
+        </div>
+
+        <!-- Opción de Turnos Rotativos / Múltiples Asignaciones -->
+        <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 flex items-center justify-between gap-3 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <input type="checkbox" id="assign-shift-keep-existing" checked class="rounded text-zkblue-600 focus:ring-zkblue-500 h-4 w-4">
+            <div>
+              <label for="assign-shift-keep-existing" class="font-bold text-slate-800 text-xs block cursor-pointer">Permitir múltiples jornadas activas (Turnos Rotativos: Diurno / Nocturno)</label>
+              <span class="text-[11px] text-slate-500">Mantiene las otras jornadas activas del empleado. El motor detecta el turno automáticamente según la hora de entrada.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filtros de Empleados -->
+        <div class="flex flex-col sm:flex-row gap-2 items-center justify-between shrink-0 pt-1">
+          <div class="flex flex-1 gap-2 w-full">
+            <div class="relative flex-1">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="assign-emp-search" oninput="filterAssignEmployeesList()" placeholder="Buscar por nombre, código o cédula..." class="w-full pl-8 pr-3 py-1.5 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-zkblue-500">
+            </div>
+            <select id="assign-emp-dept" onchange="filterAssignEmployeesList()" class="px-2.5 py-1.5 border rounded-lg bg-white max-w-[180px] text-xs">
+              <option value="">Todos los Deptos.</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="selectAllAssignEmployees(true)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition">
+              <i class="fa-solid fa-check-double mr-1 text-[10px]"></i> Todos
+            </button>
+            <button type="button" onclick="selectAllAssignEmployees(false)" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition">
+              <i class="fa-solid fa-xmark mr-1 text-[10px]"></i> Ninguno
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabla de Empleados con Selección Múltiple -->
+        <div class="border rounded-xl overflow-hidden flex-1 overflow-y-auto max-h-60 shadow-xs">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 font-semibold border-b sticky top-0 z-10">
+              <tr>
+                <th class="p-2.5 w-10 text-center">
+                  <input type="checkbox" id="assign-emp-master-check" onchange="toggleMasterAssignCheck(this.checked)" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+                </th>
+                <th class="p-2.5">Código</th>
+                <th class="p-2.5">Empleado</th>
+                <th class="p-2.5">Departamento</th>
+              </tr>
+            </thead>
+            <tbody id="assign-emp-table-body" class="divide-y divide-slate-100 font-mono text-[11px]">
+              <!-- Rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pt-2 flex justify-between items-center shrink-0 border-t border-slate-100">
+          <span id="assign-emp-selected-count" class="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-50 text-zkblue-700 border border-sky-200">0 empleados seleccionados</span>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeModal('assign-shift-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg">Cancelar</button>
+            <button type="submit" id="assign-shift-submit-btn" class="px-5 py-2 bg-zkblue-600 hover:bg-zkblue-500 text-white font-bold rounded-lg shadow transition flex items-center gap-1.5">
+              <i class="fa-solid fa-user-check"></i> Asignar Turno
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EMPLEADOS ASIGNADOS AL TURNO -->
+  <div id="shift-employees-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center shrink-0">
+        <div>
+          <h4 id="shift-employees-modal-title" class="font-bold text-sm">Empleados Asignados</h4>
+          <p id="shift-employees-modal-subtitle" class="text-[11px] text-slate-400">Listado de personal asignado a este horario</p>
+        </div>
+        <button onclick="closeModal('shift-employees-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-base"></i></button>
+      </div>
+
+      <!-- Filtro rápido en la ventana de empleados asignados a la jornada -->
+      <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-3 shrink-0">
+        <div class="relative flex-1">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <input type="text" id="shift-employees-search-input" oninput="filterShiftEmployeesTable(this.value)" placeholder="Buscar en esta jornada por nombre, código o departamento..." class="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-zkblue-500">
+        </div>
+        <span id="shift-employees-filtered-count" class="text-xs text-slate-500 font-medium whitespace-nowrap"></span>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1">
+        <div class="border rounded-xl overflow-hidden shadow-sm">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-600 font-semibold border-b">
+              <tr>
+                <th class="p-3">Código</th>
+                <th class="p-3">Empleado</th>
+                <th class="p-3">Departamento</th>
+                <th class="p-3 text-center">Rige Desde</th>
+                <th class="p-3 text-center">Estado</th>
+                <th class="p-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="shift-employees-modal-tbody" class="divide-y divide-slate-100 font-mono text-[11px]">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-50 border-t border-slate-100 flex justify-between items-center text-xs text-slate-500 shrink-0">
+        <span id="shift-employees-modal-count">0 empleados en total</span>
+        <button onclick="closeModal('shift-employees-modal')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg transition">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CAMBIAR JORNADA DE EMPLEADO -->
+  <div id="change-shift-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h4 class="font-bold text-sm">Cambiar Jornada de Empleado</h4>
+        <button onclick="closeModal('change-shift-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="change-shift-form" onsubmit="saveChangeShift(event)" class="p-6 space-y-4 text-xs">
+        <input type="hidden" id="change-shift-emp-id" value="">
+        <input type="hidden" id="change-shift-source-shift-id" value="">
+        <div class="p-3 bg-slate-50 border rounded-lg space-y-1">
+          <div class="text-[11px] text-slate-500">Empleado:</div>
+          <div id="change-shift-emp-name" class="font-bold text-slate-800 text-sm"></div>
+          <div class="text-[11px] text-slate-500 pt-1">Jornada Actual:</div>
+          <div id="change-shift-current-name" class="font-semibold text-zkblue-700 font-mono"></div>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Nueva Jornada / Turno:</label>
+          <select id="change-shift-target-id" required class="w-full px-3 py-2 border rounded-lg bg-white"></select>
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Vigente Desde:</label>
+          <input type="date" id="change-shift-from" required class="w-full px-3 py-2 border rounded-lg">
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('change-shift-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-zkblue-600 hover:bg-zkblue-500 text-white font-semibold rounded-lg shadow transition">Confirmar Cambio</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CORREGIR / COMPLETAR MARCACIÓN MANUALMENTE (AUDITADO) -->
+  <div id="correction-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center shrink-0">
+        <div>
+          <h4 class="font-bold text-sm flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-amber-400"></i> Completar / Corregir Marcación
+          </h4>
+          <p class="text-[11px] text-slate-400">Auditoría obligatoria con recálculo automático de horas y penalidades</p>
+        </div>
+        <button onclick="closeModal('correction-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-base"></i></button>
+      </div>
+      <form id="correction-form" onsubmit="submitCorrection(event)" class="p-6 space-y-4 text-xs overflow-y-auto flex-1">
+        <input type="hidden" id="corr-record-id">
+
+        <!-- Ficha Informativa del Colaborador y Jornada -->
+        <div class="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500 font-medium">Colaborador:</span>
+            <span id="corr-emp-name" class="font-bold text-slate-800"></span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500 font-medium">Fecha de Jornada:</span>
+            <span id="corr-record-date" class="font-mono font-bold text-slate-700"></span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-slate-500 font-medium">Turno Asignado:</span>
+            <span id="corr-shift-name" class="font-semibold text-zkblue-700"></span>
+          </div>
+          <div class="pt-2 border-t border-slate-200/80 grid grid-cols-2 gap-2 text-[11px]">
+            <div class="bg-white p-2 rounded-lg border border-slate-200">
+              <span class="text-slate-400 block text-[10px] uppercase font-bold">Entrada Detectada:</span>
+              <span id="corr-in-detected" class="font-mono font-bold text-slate-800">--:--</span>
+            </div>
+            <div class="bg-white p-2 rounded-lg border border-slate-200">
+              <span class="text-slate-400 block text-[10px] uppercase font-bold">Salida Detectada:</span>
+              <span id="corr-out-detected" class="font-mono font-bold text-slate-800">--:--</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Acción: ¿Qué marcación se desea registrar / corregir? -->
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1.5">Marcación a Registrar / Corregir *:</label>
+          <select id="corr-field" onchange="onCorrectionFieldChange()" required class="w-full px-3 py-2 border rounded-lg bg-white font-medium text-slate-800 focus:ring-2 focus:ring-amber-500">
+            <option value="both">🔵 Registrar Jornada Completa (Entrada y Salida Manual)</option>
+            <option value="last_check_out">🔴 Hora de Salida (Completar Salida)</option>
+            <option value="first_check_in">🟢 Hora de Entrada (Completar Entrada)</option>
+            <option value="status">Estado de Asistencia</option>
+            <option value="late_minutes">Minutos de Atraso</option>
+          </select>
+        </div>
+
+        <!-- Bloque Ambos (Entrada y Salida Manual Simultánea) -->
+        <div id="corr-both-block" class="space-y-3 bg-sky-50/70 p-3.5 rounded-xl border border-sky-200 hidden">
+          <div class="text-[11px] font-semibold text-zkblue-800 flex items-center gap-1.5 pb-1 border-b border-sky-200">
+            <i class="fa-solid fa-user-pen text-zkblue-600"></i> Registro Manual de Jornada Completa (Sin marcaciones biométricas)
+          </div>
+          
+          <!-- Entrada -->
+          <div class="bg-white p-3 rounded-lg border border-sky-100 space-y-2">
+            <span class="text-xs font-bold text-emerald-800 flex items-center gap-1">
+              <i class="fa-solid fa-right-to-bracket text-emerald-600"></i> 1. Marcación de Entrada
+            </span>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fecha Entrada *:</label>
+                <input type="date" id="corr-both-in-date" class="w-full px-2.5 py-1.5 border rounded-lg bg-slate-50 font-mono text-slate-800 text-xs">
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Hora Entrada *:</label>
+                <input type="time" step="1" id="corr-both-in-time" class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-mono text-slate-800 text-xs font-bold">
+              </div>
+            </div>
+          </div>
+
+          <!-- Salida -->
+          <div class="bg-white p-3 rounded-lg border border-sky-100 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-rose-800 flex items-center gap-1">
+                <i class="fa-solid fa-right-from-bracket text-rose-600"></i> 2. Marcación de Salida
+              </span>
+              <!-- Botones Rápidos para Turnos Nocturnos / Cruce de Día -->
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="setCorrBothOutDateSameDay()" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 border border-slate-300 text-slate-700 hover:bg-slate-200 transition shadow-xs" title="Misma fecha de entrada">
+                  Mismo Día
+                </button>
+                <button type="button" onclick="setCorrBothOutDateNextDay()" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition shadow-xs" title="Día siguiente (+1 día, para turnos nocturnos rotativos)">
+                  Día Siguiente (+1)
+                </button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fecha Salida *:</label>
+                <input type="date" id="corr-both-out-date" class="w-full px-2.5 py-1.5 border rounded-lg bg-slate-50 font-mono text-slate-800 text-xs">
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Hora Salida *:</label>
+                <input type="time" step="1" id="corr-both-out-time" class="w-full px-2.5 py-1.5 border rounded-lg bg-white font-mono text-slate-800 text-xs font-bold">
+              </div>
+            </div>
+          </div>
+          <p class="text-[10px] text-slate-500 italic">Ingrese las horas reales según la bitácora física o reporte de supervisión.</p>
+        </div>
+
+        <!-- Bloque Fecha y Hora (para Entrada o Salida individual) -->
+        <div id="corr-datetime-block" class="space-y-3 bg-amber-50/60 p-3.5 rounded-xl border border-amber-200">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="font-semibold text-slate-700">Fecha de la Marcación *:</label>
+              <!-- Botones Rápidos para Turnos Nocturnos / Cruce de Día -->
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="setCorrDateSameDay()" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition shadow-xs" title="Misma fecha del turno">
+                  <i class="fa-solid fa-calendar-day text-amber-500 mr-0.5"></i> Mismo Día
+                </button>
+                <button type="button" onclick="setCorrDateNextDay()" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition shadow-xs" title="Día siguiente (Turnos nocturnos rotativos que salen a la mañana siguiente)">
+                  <i class="fa-solid fa-arrow-right text-indigo-500 mr-0.5"></i> Día Siguiente (+1)
+                </button>
+              </div>
+            </div>
+            <input type="date" id="corr-date-input" required class="w-full px-3 py-2 border rounded-lg bg-white font-mono text-slate-800">
+            <span class="text-[10px] text-slate-500 mt-1 block">Para turnos nocturnos rotativos (ej. 20:00 a 08:00), la salida debe registrarse al <strong>Día Siguiente (+1)</strong>.</span>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="font-semibold text-slate-700">Hora de la Marcación *:</label>
+              <button type="button" onclick="suggestShiftTime()" class="text-[10px] font-semibold text-zkblue-700 hover:text-zkblue-800 underline">
+                <i class="fa-solid fa-clock text-zkblue-500 mr-0.5"></i> Usar hora oficial del turno
+              </button>
+            </div>
+            <input type="time" step="1" id="corr-time-input" required class="w-full px-3 py-2 border rounded-lg bg-white font-mono text-slate-800 text-sm">
+          </div>
+        </div>
+
+        <!-- Bloque Genérico (para Estado, etc.) -->
+        <div id="corr-generic-block" class="hidden">
+          <label class="block font-semibold text-slate-700 mb-1">Nuevo Valor:</label>
+          <input type="text" id="corr-new-value" placeholder="ej. present" class="w-full px-3 py-2 border rounded-lg font-mono">
+        </div>
+
+        <!-- Motivo / Justificación de Auditoría Obligatoria -->
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">Motivo / Justificación (Auditoría Obligatoria) *:</label>
+          <textarea id="corr-reason" required rows="2" placeholder="ej. Olvido de marcación en biométrico validado con cámara o supervisor" class="w-full px-3 py-2 border rounded-lg bg-white"></textarea>
+          <div class="flex flex-wrap gap-1 mt-1.5">
+            <button type="button" onclick="setQuickReason('Olvido de marcación en biométrico')" class="px-2 py-0.5 rounded text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition">Olvido de marcación</button>
+            <button type="button" onclick="setQuickReason('Problema técnico en terminal biométrico')" class="px-2 py-0.5 rounded text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition">Problema biométrico</button>
+            <button type="button" onclick="setQuickReason('Autorizado formalmente por supervisor')" class="px-2 py-0.5 rounded text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition">Autorizado por supervisor</button>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('correction-modal')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition">Cancelar</button>
+          <button type="submit" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow transition flex items-center gap-1.5">
+            <i class="fa-solid fa-floppy-disk"></i> Guardar y Recalcular Asistencia
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CARGAR ARCHIVO USB ATTLOG.DAT -->
+  <div id="usb-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h4 class="font-bold text-sm">Cargar Marcaciones de Memoria USB</h4>
+        <button onclick="closeModal('usb-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="usb-form" onsubmit="uploadUsbFile(event)" class="p-6 space-y-4 text-xs">
+        <p class="text-slate-500">Selecciona el archivo <code>attlog.dat</code>, <code>1_attlog.dat</code>, <code>.csv</code> o <code>.xlsx</code> extraído mediante el puerto USB del terminal SenseFace 2A.</p>
+        <div class="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center">
+          <input type="file" id="usb-file-input" required accept=".dat,.txt,.csv,.xlsx" class="w-full text-xs text-slate-500">
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('usb-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-amber-600 text-white font-semibold rounded-lg">Importar Archivo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: IMPORTAR EMPLEADOS EXCEL -->
+  <div id="import-emp-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h4 class="font-bold text-sm">Importar Catálogo de Empleados</h4>
+        <button onclick="closeModal('import-emp-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="import-emp-form" onsubmit="uploadEmployeesFile(event)" class="p-6 space-y-4 text-xs">
+        <p class="text-slate-500">Sube una planilla Excel (.xlsx) o CSV con columnas: <b>Codigo, PIN_Biometrico, Nombres, Apellidos, Cedula, Departamento, Cargo</b>.</p>
+        <div class="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center">
+          <input type="file" id="emp-file-input" required accept=".csv,.xlsx,.xls" class="w-full text-xs text-slate-500">
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('import-emp-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 text-white font-semibold rounded-lg">Importar Planilla</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: RESTAURAR BACKUP -->
+  <div id="restore-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h4 class="font-bold text-sm">Restaurar Copia de Seguridad</h4>
+        <button onclick="closeModal('restore-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="restore-form" onsubmit="uploadRestoreFile(event)" class="p-6 space-y-4 text-xs">
+        <p class="text-rose-600 font-semibold"><i class="fa-solid fa-triangle-exclamation"></i> Atención: Esto incorporará los registros del backup a la base de datos sin borrar datos no coincidentes.</p>
+        <div class="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center">
+          <input type="file" id="restore-file-input" required accept=".json" class="w-full text-xs text-slate-500">
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('restore-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-rose-600 text-white font-semibold rounded-lg">Ejecutar Restauración</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: GESTIÓN DE USUARIOS DEL PANEL -->
+  <div id="user-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
+        <h4 id="user-modal-title" class="font-bold text-sm flex items-center gap-2">
+          <i class="fa-solid fa-user-shield text-zkblue-400"></i> Registrar Nuevo Usuario
+        </h4>
+        <button onclick="closeModal('user-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="user-form" onsubmit="submitUserForm(event)" class="p-6 space-y-4 text-xs overflow-y-auto">
+        <input type="hidden" id="user-form-id">
+        
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Nombre de Usuario (Login): <span class="text-rose-500">*</span></label>
+            <input type="text" id="user-form-username" required placeholder="ej. jrodriguez" autocomplete="off" class="w-full px-3 py-2 border rounded-lg font-medium text-slate-800">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Rol en el Sistema: <span class="text-rose-500">*</span></label>
+            <select id="user-form-role" onchange="onUserRoleChange()" class="w-full px-3 py-2 border rounded-lg font-semibold bg-white text-slate-800">
+              <option value="supervisor">Supervisor (lectura y edición en sus módulos)</option>
+              <option value="operator">Operador (solo lectura en sus módulos)</option>
+              <option value="admin">Administrador (Acceso Total)</option>
+              <option value="user">Usuario heredado (equivale a Supervisor)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Nombre Completo: <span class="text-rose-500">*</span></label>
+            <input type="text" id="user-form-fullname" required placeholder="ej. Juan Rodríguez" class="w-full px-3 py-2 border rounded-lg">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Correo Electrónico:</label>
+            <input type="email" id="user-form-email" placeholder="ej. juan@empresa.com" class="w-full px-3 py-2 border rounded-lg">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">
+            Contraseña de Acceso: <span id="user-password-required-mark" class="text-rose-500">*</span>
+          </label>
+          <div class="relative">
+            <input type="password" id="user-form-password" placeholder="Contraseña segura" class="w-full px-3 py-2 border rounded-lg pr-10 font-mono">
+            <button type="button" onclick="togglePasswordVisibility('user-form-password', 'user-form-pwd-icon')" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
+              <i id="user-form-pwd-icon" class="fa-solid fa-eye text-xs"></i>
+            </button>
+          </div>
+          <p id="user-password-hint" class="text-[11px] text-slate-400 mt-1 hidden">Dejar vacío si no desea modificar la contraseña actual.</p>
+        </div>
+
+        <!-- MATRIZ DE MÓDULOS -->
+        <div class="border border-slate-200 rounded-xl p-3.5 bg-slate-50/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="font-bold text-slate-800 text-xs">Módulos Permitidos para este Usuario</span>
+              <p class="text-[11px] text-slate-500">Selecciona a qué secciones podrá ingresar el usuario:</p>
+            </div>
+            <div id="module-quick-buttons" class="flex gap-1.5">
+              <button type="button" onclick="selectAllModules(true)" class="text-[10px] bg-white border border-slate-200 hover:bg-slate-100 px-2 py-0.5 rounded font-semibold text-slate-600">Marcar Todos</button>
+              <button type="button" onclick="selectAllModules(false)" class="text-[10px] bg-white border border-slate-200 hover:bg-slate-100 px-2 py-0.5 rounded font-semibold text-slate-600">Desmarcar</button>
+            </div>
+          </div>
+
+          <div id="admin-role-notice" class="hidden p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center gap-2">
+            <i class="fa-solid fa-crown text-emerald-600 text-xs"></i>
+            <span>Los Administradores tienen acceso irrestricto a todos los módulos y operaciones.</span>
+          </div>
+
+          <div id="module-checkbox-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-zkblue-300 transition">
+              <input type="checkbox" name="module_perm" value="dashboard" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+              <span class="font-medium text-slate-700"><i class="fa-solid fa-chart-pie text-slate-400 mr-1"></i> Dashboard (Métricas)</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-zkblue-300 transition">
+              <input type="checkbox" name="module_perm" value="devices" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+              <span class="font-medium text-slate-700"><i class="fa-solid fa-network-wired text-slate-400 mr-1"></i> Terminales (SenseFace 2A)</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-zkblue-300 transition">
+              <input type="checkbox" name="module_perm" value="employees" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+              <span class="font-medium text-slate-700"><i class="fa-solid fa-users text-slate-400 mr-1"></i> Empleados y Personal</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-zkblue-300 transition">
+              <input type="checkbox" name="module_perm" value="shifts" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+              <span class="font-medium text-slate-700"><i class="fa-solid fa-clock text-slate-400 mr-1"></i> Turnos y Horarios</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-zkblue-300 transition">
+              <input type="checkbox" name="module_perm" value="raw_logs" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+              <span class="font-medium text-slate-700"><i class="fa-solid fa-list-check text-slate-400 mr-1"></i> Marcaciones Crudas</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-zkblue-300 transition">
+              <input type="checkbox" name="module_perm" value="attendance" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+              <span class="font-medium text-slate-700"><i class="fa-solid fa-calculator text-slate-400 mr-1"></i> Motor de Asistencia</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-zkblue-300 transition">
+              <input type="checkbox" name="module_perm" value="reports" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+              <span class="font-medium text-slate-700"><i class="fa-solid fa-file-invoice text-slate-400 mr-1"></i> Reportes (Excel / PDF)</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-zkblue-300 transition">
+              <input type="checkbox" name="module_perm" value="system" class="rounded text-zkblue-600 focus:ring-zkblue-500">
+              <span class="font-medium text-slate-700"><i class="fa-solid fa-shield-halved text-slate-400 mr-1"></i> Seguridad & Backups</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('user-modal')" class="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition">Cancelar</button>
+          <button type="submit" id="btn-save-user" class="px-4 py-2 bg-zkblue-600 text-white font-semibold rounded-lg hover:bg-zkblue-500 transition shadow flex items-center gap-2">
+            <i class="fa-solid fa-floppy-disk"></i> <span>Guardar Usuario</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="bg-slate-900 text-slate-500 text-xs py-4 border-t border-slate-800 text-center mt-auto">
+    <div class="max-w-7xl mx-auto px-4">
+      BioControl ZKTeco SenseFace 2A &copy; 2026 &mdash; Sistema Autónomo de Control de Asistencia y Nómina.
+      <span class="ml-1 font-mono text-slate-400">Versión {{ app_version }}</span>
+    </div>
+  </footer>
+
+  </div> <!-- FIN #main-app-layout -->
+
+  <!-- Application Logic JS -->
+  <script src="/static/js/app.js?v={{ asset_version }}"></script>
+</body>
+</html>

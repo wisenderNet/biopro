@@ -1,0 +1,136 @@
+{#
+  =============================================================================
+  COMPONENTE REUTILIZABLE: METRIC SUMMARY CARD (Jinja2 Macro)
+  Proyecto: BioControl ZKTeco SenseFace 2A
+  
+  Especificaciones de Arquitectura & UI/UX Senior:
+    - UI/UX: Glassmorphism de alta gama (backdrop-blur-xl, bordes traslúcidos, reflejos difusos).
+    - Modo Oscuro Nativo: Soporte automático y forzado mediante clases `dark:...`.
+    - Paleta Corporativa: Deep Navy (#001B71) y Accent Orange (#EE7623).
+    - Cero Clases Redundantes: Sistema de tokens de variantes centralizado.
+    - Accesibilidad WCAG: role="region", aria-label, jerarquía visual estricta.
+  =============================================================================
+#}
+
+{% macro metric_card(
+    id,
+    title,
+    value="0",
+    growth="+0.0%",
+    growth_direction="up",
+    growth_sentiment="positive",
+    growth_label="vs. período anterior",
+    growth_id=None,
+    icon="fa-solid fa-chart-line",
+    accent="navy",
+    subtitle="",
+    card_id=None,
+    extra_classes=""
+) %}
+
+  {# ========================================================================= #}
+  {# DESIGN VARIANT TOKENS (Glassmorphism & Dark Mode)                         #}
+  {# ========================================================================= #}
+  {% if accent == "orange" %}
+    {% set border_token = "border-l-[#EE7623] dark:border-l-[#EE7623]" %}
+    {% set icon_token   = "bg-[#EE7623]/10 dark:bg-[#EE7623]/20 text-[#EE7623] dark:text-orange-400" %}
+    {% set val_token    = "text-[#EE7623] dark:text-orange-400" %}
+    {% set glow_token   = "bg-[#EE7623]" %}
+  {% elif accent == "emerald" %}
+    {% set border_token = "border-l-emerald-500 dark:border-l-emerald-400" %}
+    {% set icon_token   = "bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400" %}
+    {% set val_token    = "text-emerald-600 dark:text-emerald-400" %}
+    {% set glow_token   = "bg-emerald-500" %}
+  {% elif accent == "amber" %}
+    {% set border_token = "border-l-amber-500 dark:border-l-amber-400" %}
+    {% set icon_token   = "bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400" %}
+    {% set val_token    = "text-amber-600 dark:text-amber-400" %}
+    {% set glow_token   = "bg-amber-500" %}
+  {% elif accent == "rose" %}
+    {% set border_token = "border-l-rose-500 dark:border-l-rose-400" %}
+    {% set icon_token   = "bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400" %}
+    {% set val_token    = "text-rose-600 dark:text-rose-400" %}
+    {% set glow_token   = "bg-rose-500" %}
+  {% else %}
+    {# Default: Deep Navy #001B71 #}
+    {% set border_token = "border-l-[#001B71] dark:border-l-blue-400" %}
+    {% set icon_token   = "bg-[#001B71]/10 dark:bg-blue-500/20 text-[#001B71] dark:text-blue-300" %}
+    {% set val_token    = "text-[#001B71] dark:text-blue-400" %}
+    {% set glow_token   = "bg-[#001B71]" %}
+  {% endif %}
+
+  {# ========================================================================= #}
+  {# TREND PILL VARIANT TOKENS (Glassmorphism & Directional Semantics)         #}
+  {# ========================================================================= #}
+  {% if growth_direction == "up" %}
+    {% set trend_icon = "fa-arrow-trend-up" %}
+    {% if growth_sentiment == "negative" %}
+      {% set trend_badge = "bg-rose-500/10 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/30" %}
+    {% else %}
+      {% set trend_badge = "bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" %}
+    {% endif %}
+  {% elif growth_direction == "down" %}
+    {% set trend_icon = "fa-arrow-trend-down" %}
+    {% if growth_sentiment == "negative" %}
+      {% set trend_badge = "bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/30" %}
+    {% else %}
+      {% set trend_badge = "bg-rose-500/10 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/30" %}
+    {% endif %}
+  {% else %}
+    {% set trend_icon = "fa-minus" %}
+    {% set trend_badge = "bg-slate-500/10 dark:bg-slate-500/20 text-slate-700 dark:text-slate-300 border-slate-500/30" %}
+  {% endif %}
+
+  <!-- GLASSMORPHISM METRIC CARD CONTAINER -->
+  <div {% if card_id %}id="{{ card_id }}"{% endif %}
+       class="relative overflow-hidden rounded-2xl p-5 2xl:p-6 backdrop-blur-xl bg-white/75 dark:bg-slate-900/75 border border-white/40 dark:border-slate-800/80 shadow-lg shadow-slate-900/5 dark:shadow-black/40 border-l-4 {{ border_token }} hover:shadow-2xl hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between group {{ extra_classes }}"
+       role="region"
+       aria-label="{{ title }}">
+
+    <!-- AMBIENT GLOW REFLECTION -->
+    <div class="absolute -right-8 -top-8 w-28 h-28 rounded-full {{ glow_token }} opacity-10 dark:opacity-25 blur-2xl pointer-events-none transition-opacity duration-300 group-hover:opacity-20 dark:group-hover:opacity-40"></div>
+
+    <div class="relative z-10">
+      <!-- TOP ROW: TITLE & ICON CAPSULE -->
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block truncate" title="{{ title }}">
+          {{ title }}
+        </span>
+        <div class="w-10 h-10 rounded-xl {{ icon_token }} flex items-center justify-center text-lg shadow-xs shrink-0 backdrop-blur-sm group-hover:scale-110 transition-transform duration-200">
+          <i class="{{ icon }}"></i>
+        </div>
+      </div>
+
+      <!-- MIDDLE ROW: VALUE & GROWTH GLASS BADGE -->
+      <div class="mt-2.5 flex items-baseline justify-between gap-2 flex-wrap">
+        <h3 id="{{ id }}" class="text-3xl 2xl:text-4xl font-black {{ val_token }} tracking-tight font-sans">
+          {{ value }}
+        </h3>
+        {% if growth %}
+        <span {% if growth_id %}id="{{ growth_id }}"{% endif %}
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border backdrop-blur-sm {{ trend_badge }} shadow-xs transition duration-200"
+              title="Crecimiento: {{ growth }} {{ growth_label }}">
+          <i class="fa-solid {{ trend_icon }} text-[10px]"></i>
+          <span>{{ growth }}</span>
+        </span>
+        {% endif %}
+      </div>
+
+      <!-- CONTEXT LABEL -->
+      {% if growth_label %}
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+        <span>{{ growth_label }}</span>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- BOTTOM ROW: BUSINESS SUBTITLE -->
+    {% if subtitle %}
+    <div class="relative z-10 mt-3.5 pt-3 border-t border-slate-100/80 dark:border-slate-800/80 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
+      <i class="fa-solid fa-circle-info text-[10px] text-slate-400 dark:text-slate-500 shrink-0"></i>
+      <span class="truncate" title="{{ subtitle }}">{{ subtitle }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+{% endmacro %}
