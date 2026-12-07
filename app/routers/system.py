@@ -38,7 +38,7 @@ def get_dashboard_stats(db: Session = Depends(get_db), user=Depends(AuthService.
     
     # Asistencias de hoy
     today_records = db.query(AttendanceProcessed).filter(AttendanceProcessed.date == today).all()
-    today_present = sum(1 for r in today_records if r.status in ("present", "late", "early_departure"))
+    today_present = sum(1 for r in today_records if r.status in ("present", "late", "early_departure", "in_progress"))
     today_late = sum(1 for r in today_records if r.status == "late" or r.late_minutes > 0)
     today_absent = sum(1 for r in today_records if r.status == "absent")
     pending_incidents = sum(1 for r in today_records if r.status in ("missing_punch", "absent"))

@@ -584,10 +584,88 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.0"
+    assert __version__ == "1.0.1"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.0"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.1"
     html = client.get("/").text
-    assert "v1.0.0" in html and 'id="app-version-badge"' in html
+    assert "v1.0.1" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.0"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.1"
+
+
+# ---------------------------------------------------------------------------
+# v1.0.1 — caso real CERVANTES QUIÑONEZ (30-nov-2026)
+# ---------------------------------------------------------------------------
+def _cervantes(db):
+    kw = dict(has_break=True, break_duration_minutes=30, unmarked_break_penalty_minutes=30,
+              expected_work_minutes=480, min_minutes_half_day=240)
+    noc = Shift(code="TURNO_NOCTURNO", name="Jornada Nocturna Rotativa", entry_time=time(20), exit_time=time(8), is_overnight=True, **kw)
+    d12 = Shift(code="TURNO_DIURNO_12H", name="Jornada Diurna Rotativa", entry_time=time(8), exit_time=time(20), **kw)
+    pla = Shift(code="jornada_diurna_planta", name="Jornada Diurna Planta", entry_time=time(8), exit_time=time(18), **kw)
+    db.add_all([noc, d12, pla])
+    db.flush()
+    emp = employee(db, pin="100", first="DAYANA GABRIELA", last="CERVANTES QUIÑONEZ")
+    for s in (noc, pla, d12):
+        db.add(EmployeeShift(employee_id=emp.id, shift_id=s.id, effective_from=date(2026, 1, 1), days_of_week="1,2,3,4,5,6,7"))
+    for ts in ("2026-11-30T07:26:46", "2026-11-30T13:24:08", "2026-11-30T13:54:45", "2026-11-30T19:15:02"):
+        punch(db, emp, datetime.fromisoformat(ts))
+    db.commit()
+    return emp, pla
+
+
+def test_v101_four_punches_day_uses_full_day(db):
+    emp, _ = _cervantes(db)
+    r = Engine.process_day(db, emp, date(2026, 11, 30))
+    assert r.shift.code == "TURNO_DIURNO_12H"
+    assert r.first_check_in == datetime(2026, 11, 30, 7, 26, 46)
+    assert r.last_check_out == datetime(2026, 11, 30, 19, 15, 2)
+    assert r.break_minutes == 30 and r.regular_minutes == 480 and r.overtime_25_minutes == 198
+
+
+def test_v101_report_refreshes_record_missing_a_later_punch(db):
+    """Registro calculado por la versión anterior sin la marcación de las 19:15: el reporte lo detecta."""
+    emp, pla = _cervantes(db)
+    db.add(AttendanceProcessed(
+        employee_id=emp.id, date=date(2026, 11, 30), shift_id=pla.id, status="early_departure",
+        first_check_in=datetime(2026, 11, 30, 7, 26, 46), last_check_out=datetime(2026, 11, 30, 13, 54, 45),
+        break_minutes=30, regular_minutes=357, total_worked_minutes=357, early_departure_minutes=245))
+    db.commit()
+    data = Reports.get_report_data(db, "diario", date(2026, 11, 30), date(2026, 11, 30))
+    row = data["rows"][0]
+    assert row[6] == "19:15:02"
+    assert row[4] == "Jornada Diurna Rotativa"
+    # Una vez corregido, el reporte no vuelve a recalcular
+    assert Engine.sync_range_calculations_if_needed(db, date(2026, 11, 30), date(2026, 11, 30)) == 0
+
+
+def test_v101_absent_record_with_punches_is_refreshed(db):
+    emp, pla = _cervantes(db)
+    db.add(AttendanceProcessed(employee_id=emp.id, date=date(2026, 11, 30), shift_id=pla.id, status="absent"))
+    db.commit()
+    assert Engine.sync_range_calculations_if_needed(db, date(2026, 11, 30), date(2026, 11, 30)) == 1
+    assert record(db, emp, date(2026, 11, 30)).status != "absent"
+
+
+def test_v101_today_unfinished_shift_is_in_progress(db):
+    emp, _ = _cervantes(db)
+    with patch("app.services.attendance_engine.get_ecuador_now", return_value=datetime(2026, 11, 30, 14, 0)):
+        # A las 14:00 solo existen las marcaciones de la mañana
+        db.query(AttendanceRaw).filter(AttendanceRaw.timestamp > datetime(2026, 11, 30, 14, 0)).delete()
+        db.commit()
+        r = Engine.process_day(db, emp, date(2026, 11, 30))
+    assert r.status == "in_progress"
+    assert r.early_departure_minutes == 0 and r.regular_minutes == 0
+
+
+def test_v101_post_upgrade_recalculation_runs_once(db):
+    from app.services import sync_scheduler
+    from app.models.system_setting import SystemSetting
+    calls = []
+    with patch.object(sync_scheduler, "SessionLocal", return_value=db), \
+            patch("app.services.attendance_engine.AttendanceCalculationEngine.calculate_range",
+                  side_effect=lambda *a, **k: calls.append(1) or {"days_processed": 0, "errors": 0}):
+        db.close = lambda: None
+        sync_scheduler.post_upgrade_recalculation_job()
+        sync_scheduler.post_upgrade_recalculation_job()
+    assert len(calls) == 1
+    assert db.query(SystemSetting).filter(SystemSetting.key.like("recalc_after_upgrade_%")).one().value == "done"

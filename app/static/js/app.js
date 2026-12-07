@@ -3391,7 +3391,9 @@ function renderAttendanceTable() {
     missing_punch: "badge-missing",
     leave: "badge-leave",
     holiday: "badge-holiday",
-    rest_day: "badge-rest"
+    rest_day: "badge-rest",
+    early_departure: "badge-late",
+    in_progress: "badge-leave"
   };
   const labelMap = {
     present: "Puntual",
@@ -3400,7 +3402,9 @@ function renderAttendanceTable() {
     missing_punch: "Incompleto",
     leave: "Permiso",
     holiday: "Feriado",
-    rest_day: "Descanso"
+    rest_day: "Descanso",
+    early_departure: "Salida anticipada",
+    in_progress: "En curso"
   };
 
   let lastEmpId = null;

@@ -15,6 +15,7 @@ from app.models.attendance_record import AttendanceProcessed
 from app.models.leave import Leave
 from app.models.holiday import Holiday
 from app.models.payroll_period import PayrollPeriod
+from app.utils import get_ecuador_now
 
 logger = logging.getLogger(__name__)
 
@@ -551,6 +552,25 @@ class AttendanceCalculationEngine:
             first_in = punches[0].timestamp
             last_out = punches[-1].timestamp
 
+            # Jornada todavía en curso (hoy, antes de cerrar su ventana): no se juzga como incompleta
+            # ni como salida anticipada; se recalcula sola en los siguientes ciclos.
+            sched_entry, sched_exit = scheduled_bounds(shift, target_date)
+            now = get_ecuador_now()
+            if now < sched_exit + WINDOW_AFTER_EXIT and now.date() - timedelta(days=1) <= target_date <= now.date() \
+                    and (len(punches) == 1 or last_out < sched_exit):
+                cls._zero_metrics(existing)
+                _clear_times()
+                existing.first_check_in = first_in
+                day_type, origin_ref = cls._classify_day(holiday, isoweekday, is_scheduled_day)
+                existing.day_type = day_type
+                existing.origin_reference = origin_ref
+                existing.late_minutes = cls.expected_late_minutes(
+                    shift, target_date, first_in, is_scheduled_day and not holiday)
+                existing.status = "in_progress"
+                existing.notes = f"Jornada en curso (última marcación {last_out:%H:%M})"
+                cls._finish(db, commit)
+                return existing
+
             # CASO 2: una sola marcación, o doble marcación inmediata -> jornada incompleta
             if len(punches) == 1 or (last_out - first_in).total_seconds() / 60 < MIN_CHECKOUT_INTERVAL_MINUTES:
                 cls._zero_metrics(existing)
@@ -735,9 +755,55 @@ class AttendanceCalculationEngine:
         def _closed(d: date) -> bool:
             return any(p.start_date <= d <= p.end_date for p in closed)
 
+        records = query.all()
+        if not records:
+            return 0
+
+        # Marcaciones crudas del rango (y el día siguiente, por las jornadas nocturnas) en una sola consulta
+        emp_rows = {r.employee_id: r.employee for r in records}
+        pins = {e.biometric_pin: e.id for e in emp_rows.values() if e}
+        raw_q = db.query(AttendanceRaw.employee_id, AttendanceRaw.user_pin, AttendanceRaw.timestamp).filter(
+            or_(AttendanceRaw.employee_id.in_(list(emp_rows.keys())), AttendanceRaw.user_pin.in_(list(pins.keys()))),
+            AttendanceRaw.timestamp >= datetime.combine(start_date, time(0, 0)),
+            AttendanceRaw.timestamp <= datetime.combine(end_date + timedelta(days=1), time(23, 59, 59))
+        ).all()
+        punches_by_emp: Dict[int, List[datetime]] = {}
+        for emp_id, pin, ts in raw_q:
+            owner = emp_id if emp_id in emp_rows else pins.get(pin)
+            if owner is not None:
+                punches_by_emp.setdefault(owner, []).append(ts)
+
+        def _has_unused_punches(r: AttendanceProcessed) -> bool:
+            """True si hay marcaciones del día que el registro guardado no incluye (cálculo desactualizado)."""
+            ts_list = punches_by_emp.get(r.employee_id, [])
+            if not ts_list:
+                return False
+            day_start = datetime.combine(r.date, time(0, 0))
+            day_end = datetime.combine(r.date, time(23, 59, 59))
+            if not r.first_check_in:
+                # Ausente con marcaciones en el día: debe recalcularse (las jornadas post-nocturnas no cuentan)
+                return r.status == "absent" and any(day_start <= t <= day_end for t in ts_list)
+            if r.last_check_out:
+                threshold = r.last_check_out + timedelta(seconds=DEBOUNCE_SECONDS)
+            else:  # una sola marcación: una segunda dentro de 15 min se trata como doble toque
+                threshold = r.first_check_in + timedelta(minutes=MIN_CHECKOUT_INTERVAL_MINUTES)
+            if r.shift:
+                _, sched_exit = scheduled_bounds(r.shift, r.date)
+                window_end = sched_exit + WINDOW_AFTER_EXIT
+                if not shift_crosses_midnight(r.shift):
+                    window_end = min(window_end, day_end)
+            else:
+                window_end = day_end
+            return any(threshold <= t <= window_end for t in ts_list)
+
         stale = []
-        for r in query.all():
-            if not r.first_check_in or _closed(r.date):
+        for r in records:
+            if _closed(r.date):
+                continue
+            if _has_unused_punches(r):
+                stale.append(r)
+                continue
+            if not r.first_check_in:
                 continue
             last_same_day = r.last_check_out if (r.last_check_out and r.last_check_out.date() == r.date) else None
             expected_shift, assignment = cls._select_shift(db, r.employee_id, r.date, r.first_check_in, last_same_day)

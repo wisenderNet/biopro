@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.1] — 2026-12-07
+
+### Corregido
+- **Registros desactualizados en reportes:** un día calculado sin todas sus marcaciones (por ejemplo, con la versión anterior o antes de que llegara la última marcación) no se detectaba, porque el reporte comparaba contra la salida ya guardada. Ahora compara contra las marcaciones crudas y recalcula. Caso real: CERVANTES QUIÑONEZ el 30-nov mostraba 07:26 → 13:54 (6 h, salida anticipada, Jornada Planta) aunque tenía 4 marcaciones hasta las 19:15. Ahora muestra Jornada Diurna Rotativa, 07:26 → 19:15, 8 h normales y 3,3 h extra.
+- Un día "Ausente" que sí tiene marcaciones se recalcula al abrir el reporte.
+
+### Nuevo
+- **Recálculo automático tras actualizar:** al arrancar una versión nueva, se recalcula una sola vez el mes anterior y el actual (respeta correcciones manuales y períodos cerrados).
+- **Jornada en curso:** la jornada de hoy que aún no termina se muestra como "En curso" en lugar de "Incompleto" o "Salida anticipada".
+
 ## [1.0.0] — 2026-12-07
 
 Primera versión publicada en este repositorio. Corrige los 48 hallazgos de la auditoría del 2026-12-07.

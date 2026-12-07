@@ -73,6 +73,40 @@ def scheduled_backup_job():
     finally:
         db.close()
 
+def post_upgrade_recalculation_job():
+    """
+    Una vez por versión: recalcula el mes anterior y el actual con el motor nuevo, para que
+    ningún registro quede con el cálculo de una versión anterior. Respeta correcciones
+    manuales y períodos de nómina cerrados.
+    """
+    from datetime import date, timedelta
+    from app.version import __version__
+    from app.models.system_setting import SystemSetting
+    from app.services.attendance_engine import AttendanceCalculationEngine
+
+    key = f"recalc_after_upgrade_{__version__}"
+    db = SessionLocal()
+    try:
+        flag = db.query(SystemSetting).filter(SystemSetting.key == key).first()
+        if flag and flag.value == "done":
+            return
+        today = date.today()
+        start = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+        logger.info(f"Recálculo posterior a la actualización v{__version__}: {start} a {today}...")
+        res = AttendanceCalculationEngine.calculate_range(db, start, today)
+        if not flag:
+            flag = SystemSetting(key=key, description=f"Recálculo automático tras actualizar a v{__version__}")
+            db.add(flag)
+        flag.value = "done"
+        db.commit()
+        logger.info(f"Recálculo posterior a la actualización completado: {res['days_processed']} jornadas, {res['errors']} errores.")
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Error en el recálculo posterior a la actualización: {e}")
+    finally:
+        db.close()
+
+
 def reschedule_backup_job(hour: int, minute: int):
     """Actualiza dinámicamente la hora del respaldo sin necesidad de reiniciar el servidor."""
     if scheduler.running:
@@ -123,6 +157,15 @@ def start_scheduler():
             timezone='America/Guayaquil',
             max_instances=1,
             coalesce=True
+        )
+
+        from datetime import datetime, timedelta
+        scheduler.add_job(
+            post_upgrade_recalculation_job,
+            'date',
+            run_date=datetime.now() + timedelta(seconds=45),
+            id='post_upgrade_recalc',
+            replace_existing=True
         )
 
         scheduler.start()

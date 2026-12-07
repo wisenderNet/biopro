@@ -1,4 +1,4 @@
-# BioControl ZKTeco SenseFace 2A — v1.0.0
+# BioControl ZKTeco SenseFace 2A — v1.0.1
 
 Sistema de control de asistencia para equipos **ZKTeco SenseFace 2A** integrado con **ZKBioAccess**: ingesta de marcaciones (ADMS Push, Pull TCP 4370, repositorio BioAccess y archivos USB/Excel), motor de cálculo con turnos fijos, nocturnos y rotativos, feriados, permisos, horas extra según la política de la empresa, reportes Excel/PDF y respaldos.
 
@@ -30,7 +30,7 @@ Abra `http://SERVIDOR:9090`. Si no definió la contraseña del administrador, se
    - agregan la columna `devices.is_enabled`;
    - restauran el historial de turnos que la versión anterior desactivaba al "reemplazar" un turno (se cierran con fecha de fin en lugar de desaparecer).
 5. Revise **Dispositivos**: un equipo ADMS que no tenga número de serie registrado aparecerá como *Pendiente de aprobar*.
-6. Recalcule los meses abiertos desde **Motor de Asistencia** y cierre los meses ya pagados en **Cierre de Nómina**.
+6. Unos 45 segundos después de arrancar, el sistema recalcula solo una vez el mes anterior y el actual. Cierre los meses ya pagados en **Cierre de Nómina** (idealmente antes de actualizar, para que no se recalculen).
 
 ## Configuración principal (`.env`)
 
@@ -81,7 +81,7 @@ Un usuario nuevo sin módulos indicados solo ve el Dashboard. Contraseñas: mín
 
 ```bash
 pip install -r requirements.txt
-PYTHONPATH=. pytest tests            # 90 pruebas
+PYTHONPATH=. pytest tests            # 95 pruebas
 npm install && npm run build:css     # tras cambiar clases Tailwind en templates o app.js
 ```
 
