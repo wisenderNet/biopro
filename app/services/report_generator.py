@@ -38,7 +38,8 @@ def _ot_split(r) -> dict:
     """Minutos de sobretiempo por columna de reporte (regla de empresa: 25% absorbido en 50%)."""
     ot50 = (r.overtime_50_minutes or 0) + (r.overtime_25_minutes or 0)
     ot100 = r.overtime_100_minutes or 0
-    if r.day_type == "holiday":
+    # Las horas al 100% de sábado, domingo y feriado se reportan en la columna "Feriado 100%"
+    if r.day_type in ("holiday", "weekend"):
         return {"ot_50": ot50, "ot_100": 0, "holiday": ot100}
     return {"ot_50": ot50, "ot_100": ot100, "holiday": 0}
 
@@ -148,8 +149,8 @@ class ReportGeneratorService:
                     f"{emp.last_name}, {emp.first_name}",
                     r.origin_reference or "Día Regular",
                     r.shift.name if r.shift else "N/A",
-                    r.first_check_in.strftime("%H:%M:%S") if r.first_check_in else "--:--",
-                    r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--",
+                    r.first_check_in.strftime("%Y-%m-%d %H:%M:%S") if r.first_check_in else "--:--",
+                    r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--",
                     f"{r.break_minutes or 0} min",
                     f"{round((r.regular_minutes or 0) / 60.0, 1)} hrs",
                     "-",
@@ -180,10 +181,10 @@ class ReportGeneratorService:
                     f"{emp.last_name}, {emp.first_name}",
                     r.origin_reference or "Día Regular",
                     r.shift.name if r.shift else "N/A",
-                    r.first_check_in.strftime("%H:%M:%S") if r.first_check_in else "--:--",
-                    r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--",
-                    r.break_out.strftime("%H:%M:%S") if r.break_out else "--:--",
-                    r.break_in.strftime("%H:%M:%S") if r.break_in else "--:--",
+                    r.first_check_in.strftime("%Y-%m-%d %H:%M:%S") if r.first_check_in else "--:--",
+                    r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--",
+                    r.break_out.strftime("%Y-%m-%d %H:%M:%S") if r.break_out else "--:--",
+                    r.break_in.strftime("%Y-%m-%d %H:%M:%S") if r.break_in else "--:--",
                     f"{round((r.regular_minutes or 0) / 60.0, 1)} hrs",
                     "-",
                     _hrs(ot["ot_50"]),
@@ -300,7 +301,7 @@ class ReportGeneratorService:
                 emp = r.employee
                 day_name = cls.DIAS_SEMANA[r.date.weekday()]
                 sched_entry = r.shift.entry_time.strftime("%H:%M:%S") if r.shift else "--:--"
-                real_entry = r.first_check_in.strftime("%H:%M:%S") if r.first_check_in else "--:--"
+                real_entry = r.first_check_in.strftime("%Y-%m-%d %H:%M:%S") if r.first_check_in else "--:--"
                 rows.append([
                     r.date.strftime("%Y-%m-%d"),
                     day_name,
@@ -324,7 +325,7 @@ class ReportGeneratorService:
                 emp = r.employee
                 day_name = cls.DIAS_SEMANA[r.date.weekday()]
                 sched_exit = r.shift.exit_time.strftime("%H:%M:%S") if r.shift else "--:--"
-                real_exit = r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--"
+                real_exit = r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--"
                 rows.append([
                     r.date.strftime("%Y-%m-%d"),
                     day_name,
@@ -418,7 +419,7 @@ class ReportGeneratorService:
                     f"{emp.last_name}, {emp.first_name}",
                     emp.department.name if emp.department else "Sin Asignar",
                     r.origin_reference or "Día Regular",
-                    r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--",
+                    r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--",
                     "-",
                     _hrs(ot["ot_50"]),
                     _hrs(ot["ot_100"]),
@@ -451,8 +452,8 @@ class ReportGeneratorService:
                     day_name,
                     f"{emp.last_name}, {emp.first_name}",
                     r.status.upper(),
-                    r.first_check_in.strftime("%H:%M:%S") if r.first_check_in else "--:--",
-                    r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--",
+                    r.first_check_in.strftime("%Y-%m-%d %H:%M:%S") if r.first_check_in else "--:--",
+                    r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--",
                     "PENDIENTE REVISIÓN",
                     r.notes or ""
                 ])

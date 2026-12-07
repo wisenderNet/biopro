@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.4] — 2026-12-07
+
+### Cambiado
+- Las horas al 100% de **sábado, domingo y feriado** se muestran en la columna **Feriado 100%** de todos los reportes (antes el fin de semana iba en "Ext 100%"). El cálculo no cambia.
+- En los reportes, **Entrada**, **Salida**, **Break Inicio** y **Break Fin** muestran fecha y hora (`2026-11-30 07:26:46`), para distinguir las salidas de turnos nocturnos que terminan al día siguiente.
+
 ## [1.0.3] — 2026-12-07
 
 ### Cambiado — regla de horas extra de sábado, domingo y feriado

@@ -1,4 +1,4 @@
-# BioControl ZKTeco SenseFace 2A — v1.0.3
+# BioControl ZKTeco SenseFace 2A — v1.0.4
 
 Sistema de control de asistencia para equipos **ZKTeco SenseFace 2A** integrado con **ZKBioAccess**: ingesta de marcaciones (ADMS Push, Pull TCP 4370, repositorio BioAccess y archivos USB/Excel), motor de cálculo con turnos fijos, nocturnos y rotativos, feriados, permisos, horas extra según la política de la empresa, reportes Excel/PDF y respaldos.
 
@@ -64,7 +64,8 @@ Un usuario nuevo sin módulos indicados solo ve el Dashboard. Contraseñas: mín
 - **Sábado, domingo y feriado** (el día lo define la hora de **entrada**; una noche de sábado a domingo cuenta como sábado):
   - Casilla *Genera Horas Extras al 100% en Feriados y Fines de Semana* **activada**: todas las horas del día al 100% (ej. 9 h trabajadas = 9 h al 100%), sin atraso ni salida anticipada.
   - Casilla **desactivada**: 8 h normales y solo el excedente al 100% (ej. 10 h = 8 normales + 2 al 100%).
-  - En reportes, el feriado va en **Feriado 100%** y el fin de semana en **Ext 100%**.
+  - En reportes, todas las horas al 100% de sábado, domingo y feriado van en la columna **Feriado 100%**.
+- **Reportes:** Entrada y Salida muestran fecha y hora (útil en jornadas nocturnas que terminan al día siguiente).
 - **Atrasos y salidas anticipadas:** solo en días laborables programados (no en feriados ni días libres).
 - **Permisos y vacaciones:** un día con permiso aprobado no genera ausencia, atraso ni horas.
 - **Correcciones manuales:** usan las mismas reglas que el cálculo automático y no se sobrescriben al recalcular.
@@ -85,7 +86,7 @@ Un usuario nuevo sin módulos indicados solo ve el Dashboard. Contraseñas: mín
 
 ```bash
 pip install -r requirements.txt
-PYTHONPATH=. pytest tests            # 110 pruebas
+PYTHONPATH=. pytest tests            # 114 pruebas
 npm install && npm run build:css     # tras cambiar clases Tailwind en templates o app.js
 ```
 

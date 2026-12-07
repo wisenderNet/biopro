@@ -461,11 +461,14 @@ def test_jornada_diurna_planta_saturday_100_percent_overtime(shift_test_db):
     norm_idx = headers.index("Horas Normal")
     ext50_idx = headers.index("Ext 50%")
     ext100_idx = headers.index("Ext 100%")
+    feriado_idx = headers.index("Feriado 100%")
     turno_idx = headers.index("Turno")
 
     assert row[norm_idx] == "0.0 hrs"
     assert row[ext50_idx] == "-"
-    assert row[ext100_idx] == "8.0 hrs"
+    # Desde v1.0.4 las horas al 100% de sábado, domingo y feriado van en la columna "Feriado 100%"
+    assert row[ext100_idx] == "-"
+    assert row[feriado_idx] == "8.0 hrs"
     assert row[turno_idx] == "Jornada Diurna Planta"
 
 

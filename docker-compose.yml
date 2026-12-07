@@ -28,7 +28,7 @@ services:
       dockerfile: Dockerfile
       args:
         APP_GIT_COMMIT: ${APP_GIT_COMMIT:-}
-    image: biometrico-web:1.0.3
+    image: biometrico-web:1.0.4
     container_name: biometrico_app
     restart: unless-stopped
     ports:

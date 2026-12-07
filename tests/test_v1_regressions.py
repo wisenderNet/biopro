@@ -584,13 +584,13 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.3"
+    assert __version__ == "1.0.4"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.3"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.4"
     html = client.get("/").text
-    assert "v1.0.3" in html and 'id="app-version-badge"' in html
+    assert "v1.0.4" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.3"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.4"
 
 
 # ---------------------------------------------------------------------------
@@ -632,7 +632,7 @@ def test_v101_report_refreshes_record_missing_a_later_punch(db):
     db.commit()
     data = Reports.get_report_data(db, "diario", date(2026, 11, 30), date(2026, 11, 30))
     row = data["rows"][0]
-    assert row[6] == "19:15:02"
+    assert row[6] == "2026-11-30 19:15:02"
     assert row[4] == "Jornada Diurna Rotativa"
     # Una vez corregido, el reporte no vuelve a recalcular
     assert Engine.sync_range_calculations_if_needed(db, date(2026, 11, 30), date(2026, 11, 30)) == 0
@@ -787,3 +787,39 @@ def test_v103_weekday_day_off_worked_is_normal_day(db):
     r = Engine.process_day(db, emp, date(2026, 11, 24))
     assert r.day_type == "regular" and r.origin_reference == "Día libre trabajado"
     assert r.regular_minutes == 480 and r.overtime_25_minutes == 120 and r.overtime_100_minutes == 0
+
+
+# ---------------------------------------------------------------------------
+# v1.0.4 — columna Feriado 100% para sábado/domingo/feriado y fecha+hora en reportes
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("day,holiday", [(date(2026, 11, 28), False), (date(2026, 11, 29), False), (date(2026, 11, 23), True)])
+def test_v104_weekend_and_holiday_100_go_to_feriado_column(db, day, holiday):
+    emp = _office(db, gen100=True)
+    if holiday:
+        db.add(Holiday(name="Feriado", date=day))
+    punch(db, emp, datetime.combine(day, time(8, 0)))
+    punch(db, emp, datetime.combine(day, time(17, 30)))
+    db.commit()
+    Engine.process_day(db, emp, day)
+    data = Reports.get_report_data(db, "diario", day, day)
+    h = data["headers"]
+    row = data["rows"][0]
+    assert row[h.index("Feriado 100%")] == "9.0 hrs"
+    assert row[h.index("Ext 100%")] == "-"
+    assert row[h.index("Entrada")] == f"{day} 08:00:00"
+    assert row[h.index("Salida")] == f"{day} 17:30:00"
+
+
+def test_v104_night_shift_report_shows_exit_date(db):
+    noc = Shift(code="NOC", name="Nocturna", entry_time=time(20), exit_time=time(8), is_overnight=True,
+                has_break=True, break_duration_minutes=30, unmarked_break_penalty_minutes=30, expected_work_minutes=480)
+    db.add(noc)
+    db.flush()
+    emp = employee(db, pin="81")
+    db.add(EmployeeShift(employee_id=emp.id, shift_id=noc.id, effective_from=date(2026, 1, 1), days_of_week="1,2,3,4,5,6,7"))
+    punch(db, emp, datetime(2026, 11, 23, 19, 55))
+    punch(db, emp, datetime(2026, 11, 24, 8, 5))
+    db.commit()
+    Engine.process_day(db, emp, date(2026, 11, 23))
+    row = Reports.get_report_data(db, "diario", date(2026, 11, 23), date(2026, 11, 23))["rows"][0]
+    assert "2026-11-23 19:55:00" in row and "2026-11-24 08:05:00" in row
