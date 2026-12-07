@@ -584,13 +584,13 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.2"
+    assert __version__ == "1.0.3"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.2"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.3"
     html = client.get("/").text
-    assert "v1.0.2" in html and 'id="app-version-badge"' in html
+    assert "v1.0.3" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.2"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.3"
 
 
 # ---------------------------------------------------------------------------
@@ -715,3 +715,75 @@ def test_v102_raw_logs_show_interpreted_role(db, client):
     data = Reports.get_report_data(db, "marcaciones_detalladas", date(2026, 11, 23), date(2026, 11, 23))
     idx = data["headers"].index("Uso en el Cálculo")
     assert [r[idx] for r in data["rows"]][-1] == "Salida"
+
+
+# ---------------------------------------------------------------------------
+# v1.0.3 — regla de horas extra de sábado, domingo y feriado
+#   Casilla activada:    todas las horas del día al 100%.
+#   Casilla desactivada: 8 h normales y solo el excedente al 100%.
+#   Lunes a viernes:     igual con o sin casilla (excedente a Ext 50%).
+# ---------------------------------------------------------------------------
+def _office(db, gen100):
+    s = Shift(code="OFI", name="Oficina", entry_time=time(8, 30), exit_time=time(17, 30), has_break=True,
+              break_duration_minutes=30, unmarked_break_penalty_minutes=30, expected_work_minutes=480)
+    db.add(s)
+    db.flush()
+    emp = employee(db, pin="77", gen100=gen100)
+    db.add(EmployeeShift(employee_id=emp.id, shift_id=s.id, effective_from=date(2026, 1, 1), days_of_week="1,2,3,4,5"))
+    return emp
+
+
+@pytest.mark.parametrize("gen100,day,holiday,expected", [
+    (True,  date(2026, 11, 28), False, (0, 0, 600)),    # sábado, casilla SÍ: 10 h al 100%
+    (False, date(2026, 11, 28), False, (480, 0, 120)),  # sábado, casilla NO: 8 normales + 2 al 100%
+    (True,  date(2026, 11, 29), False, (0, 0, 600)),    # domingo, SÍ
+    (False, date(2026, 11, 29), False, (480, 0, 120)),  # domingo, NO
+    (True,  date(2026, 11, 23), True,  (0, 0, 600)),    # feriado, SÍ
+    (False, date(2026, 11, 23), True,  (480, 0, 120)),  # feriado, NO
+    (True,  date(2026, 11, 23), False, (480, 120, 0)),  # lunes, SÍ: normal + Ext 50%
+    (False, date(2026, 11, 23), False, (480, 120, 0)),  # lunes, NO: igual
+])
+def test_v103_weekend_holiday_overtime_rule(db, gen100, day, holiday, expected):
+    emp = _office(db, gen100)
+    if holiday:
+        db.add(Holiday(name="Feriado", date=day))
+    punch(db, emp, datetime.combine(day, time(8, 0)))
+    punch(db, emp, datetime.combine(day, time(18, 30)))   # 10,5 h - 30 min almuerzo = 10 h
+    db.commit()
+    r = Engine.process_day(db, emp, day)
+    ot50 = r.overtime_25_minutes + r.overtime_50_minutes
+    assert (r.regular_minutes, ot50, r.overtime_100_minutes) == expected
+    if gen100 and (holiday or day.isoweekday() in (6, 7)):
+        assert r.late_minutes == 0 and r.early_departure_minutes == 0
+
+
+def test_v103_saturday_night_shift_counts_by_entry_day(db):
+    noc = Shift(code="NOC", name="Nocturna", entry_time=time(20), exit_time=time(8), is_overnight=True,
+                has_break=True, break_duration_minutes=30, unmarked_break_penalty_minutes=30, expected_work_minutes=480)
+    db.add(noc)
+    db.flush()
+    emp = employee(db, pin="78", gen100=True)
+    db.add(EmployeeShift(employee_id=emp.id, shift_id=noc.id, effective_from=date(2026, 1, 1), days_of_week="1,2,3,4,5,6,7"))
+    for a, b in (("2026-11-27T20:00", "2026-11-28T08:00"), ("2026-11-28T20:00", "2026-11-29T08:00")):
+        punch(db, emp, datetime.fromisoformat(a))
+        punch(db, emp, datetime.fromisoformat(b))
+    db.commit()
+    fri = Engine.process_day(db, emp, date(2026, 11, 27))   # entra viernes: día normal
+    sat = Engine.process_day(db, emp, date(2026, 11, 28))   # entra sábado: todo al 100%
+    assert fri.regular_minutes == 480 and fri.overtime_25_minutes == 210 and fri.overtime_100_minutes == 0
+    assert sat.regular_minutes == 0 and sat.overtime_100_minutes == 690
+
+
+def test_v103_weekday_day_off_worked_is_normal_day(db):
+    d12 = Shift(code="D12", name="Diurna", entry_time=time(8), exit_time=time(20), has_break=True,
+                break_duration_minutes=30, unmarked_break_penalty_minutes=30, expected_work_minutes=480)
+    db.add(d12)
+    db.flush()
+    emp = employee(db, pin="79", gen100=True)
+    db.add(EmployeeShift(employee_id=emp.id, shift_id=d12.id, effective_from=date(2026, 1, 1), days_of_week="1,3,4,5"))
+    punch(db, emp, datetime(2026, 11, 24, 8, 0))   # martes = día libre
+    punch(db, emp, datetime(2026, 11, 24, 18, 30))
+    db.commit()
+    r = Engine.process_day(db, emp, date(2026, 11, 24))
+    assert r.day_type == "regular" and r.origin_reference == "Día libre trabajado"
+    assert r.regular_minutes == 480 and r.overtime_25_minutes == 120 and r.overtime_100_minutes == 0

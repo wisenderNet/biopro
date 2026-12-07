@@ -306,10 +306,14 @@ class AttendanceCalculationEngine:
 
     @staticmethod
     def _classify_day(holiday: Optional[Holiday], isoweekday: int, is_scheduled_day: bool) -> Tuple[str, str]:
+        # Solo sábado, domingo y feriado tienen recargo especial. Un día libre entre semana que se
+        # trabaja se calcula como día normal.
         if holiday:
             return "holiday", f"Feriado: {holiday.name}"
-        if isoweekday in (6, 7) or not is_scheduled_day:
-            return "weekend", f"Fin de Semana ({DAY_NAMES.get(isoweekday, 'Día de Descanso')})"
+        if isoweekday in (6, 7):
+            return "weekend", f"Fin de Semana ({DAY_NAMES[isoweekday]})"
+        if not is_scheduled_day:
+            return "regular", "Día libre trabajado"
         return "regular", "Día Regular"
 
     @classmethod
@@ -366,22 +370,15 @@ class AttendanceCalculationEngine:
         rec.day_type = day_type
         rec.origin_reference = origin_ref
 
-        is_same_day_weekend = isoweekday in (6, 7) and first_in.date() == target_date and last_out.date() == target_date
-
-        planta_shift = shift if is_planta_shift(shift) else None
-        if planta_shift is None:
-            planta_shift = next((a.shift for a in cls._effective_assignments(db, rec.employee_id, target_date)
-                                 if a.shift and a.shift.is_active and is_planta_shift(a.shift)), None)
-        has_planta = planta_shift is not None
-
         gen_100 = bool(getattr(employee, "generates_holiday_overtime", False)) if employee else False
         generates_ot = bool(shift.generates_overtime) if shift else True
         expected = (shift.expected_work_minutes if shift else 480) or 480
-        planta_full_100 = is_same_day_weekend and has_planta and gen_100
+        special_day = day_type in ("holiday", "weekend")   # sábado, domingo o feriado (por fecha de entrada)
+        all_hours_100 = special_day and gen_100
 
-        # Atraso y salida anticipada solo cuentan en días laborables programados (no feriados,
-        # no días libres y no jornadas de fin de semana pagadas íntegramente al 100%).
-        counts_punctuality = is_scheduled_day and not holiday and not planta_full_100
+        # Atraso y salida anticipada solo en días laborables programados que no son feriado,
+        # y nunca cuando todas las horas del día se pagan al 100%.
+        counts_punctuality = is_scheduled_day and not holiday and not all_hours_100
         rec.late_minutes = cls.expected_late_minutes(shift, target_date, first_in, counts_punctuality)
         diff_early = (sched_exit - last_out).total_seconds() / 60
         rec.early_departure_minutes = int(diff_early) if (counts_punctuality and diff_early > early_tol) else 0
@@ -392,52 +389,40 @@ class AttendanceCalculationEngine:
 
         night_exit = (shift is not None and shift_crosses_midnight(shift)) or last_out.hour >= 21 or last_out.hour < 6
 
-        if day_type == "holiday" and gen_100:
+        if all_hours_100:
+            # "Genera Horas Extras al 100% en Feriados y Fines de Semana" activado:
+            # todas las horas trabajadas el sábado, domingo o feriado van al 100%.
             rec.overtime_100_minutes = net
             rec.overtime_day_minutes = net
-        elif planta_full_100:
-            if planta_shift is not None and (shift is None or shift.id != planta_shift.id):
-                rec.shift = planta_shift
-                rec.shift_id = planta_shift.id
-                shift = planta_shift
-            rec.overtime_100_minutes = net
-            rec.overtime_day_minutes = net
+        elif special_day:
+            # Desactivado: 8 h normales y solo el excedente al 100%.
+            if generates_ot and net > expected:
+                rec.regular_minutes = expected
+                rec.overtime_100_minutes = net - expected
+                rec.overtime_night_minutes = net - expected
+            else:
+                rec.regular_minutes = net
         elif not generates_ot or net <= expected:
             rec.regular_minutes = net
         else:
+            # Lunes a viernes (con o sin la casilla): 8 h normales y el excedente a Ext 50%.
             rec.regular_minutes = expected
             extra = net - expected
-            if day_type == "holiday":
-                rec.overtime_100_minutes = extra
+            rec.overtime_25_minutes = extra
+            if night_exit:
                 rec.overtime_night_minutes = extra
-            elif day_type == "weekend":
-                if isoweekday == 7 or has_planta or night_exit:
-                    rec.overtime_100_minutes = extra
-                    rec.overtime_night_minutes = extra
-                else:
-                    rec.overtime_50_minutes = extra
-                    rec.overtime_day_minutes = extra
             else:
-                # Sobretiempo ordinario. Regla de empresa: se reporta absorbido en la columna Ext 50%.
-                rec.overtime_25_minutes = extra
-                if night_exit:
-                    rec.overtime_night_minutes = extra
-                else:
-                    rec.overtime_day_minutes = extra
+                rec.overtime_day_minutes = extra
 
         # Estado y notas
         if day_type == "holiday":
             rec.status = "holiday"
             rec.notes = (f"Laborado en {origin_ref} (100% Horas Feriado)" if gen_100
-                         else f"Laborado en {origin_ref} (8h Base + Horas Extras Feriado)")
-        elif is_same_day_weekend and has_planta:
-            rec.status = "present"
-            day_name = DAY_NAMES.get(isoweekday)
-            rec.notes = (f"Laborado en Fin de Semana ({day_name}) - Jornada Diurna Planta (100% Horas Extras)" if gen_100
-                         else f"Laborado en Fin de Semana ({day_name}) - Jornada Diurna Planta (8h Base + Horas Extras)")
+                         else f"Laborado en {origin_ref} (8h Base + excedente al 100%)")
         elif day_type == "weekend":
             rec.status = "present"
-            rec.notes = f"Laborado en {origin_ref}"
+            rec.notes = (f"Laborado en {origin_ref} (100% Horas Extras)" if gen_100
+                         else f"Laborado en {origin_ref} (8h Base + excedente al 100%)")
         elif rec.late_minutes > 0 and rec.early_departure_minutes > 0:
             rec.status = "late"
             rec.notes = f"Atraso ({rec.late_minutes} min) y Salida Anticipada ({rec.early_departure_minutes} min)"
@@ -818,9 +803,8 @@ class AttendanceCalculationEngine:
             holiday = cls.is_holiday(db, r.date)
             is_scheduled = cls._is_scheduled_day(db, r.employee_id, shift, None, r.date)
             gen_100 = bool(getattr(r.employee, "generates_holiday_overtime", False))
-            planta_full_100 = (r.date.isoweekday() in (6, 7) and is_planta_shift(shift) and gen_100
-                               and r.last_check_out is not None and r.last_check_out.date() == r.date)
-            counts = is_scheduled and not holiday and not planta_full_100
+            all_hours_100 = gen_100 and (holiday is not None or r.date.isoweekday() in (6, 7))
+            counts = is_scheduled and not holiday and not all_hours_100
             if cls.expected_late_minutes(shift, r.date, r.first_check_in, counts) != (r.late_minutes or 0):
                 stale.append(r)
 

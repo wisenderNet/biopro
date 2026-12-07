@@ -1,4 +1,4 @@
-# BioControl ZKTeco SenseFace 2A — v1.0.2
+# BioControl ZKTeco SenseFace 2A — v1.0.3
 
 Sistema de control de asistencia para equipos **ZKTeco SenseFace 2A** integrado con **ZKBioAccess**: ingesta de marcaciones (ADMS Push, Pull TCP 4370, repositorio BioAccess y archivos USB/Excel), motor de cálculo con turnos fijos, nocturnos y rotativos, feriados, permisos, horas extra según la política de la empresa, reportes Excel/PDF y respaldos.
 
@@ -60,7 +60,11 @@ Un usuario nuevo sin módulos indicados solo ve el Dashboard. Contraseñas: mín
 
 - **Vigencia de turnos:** cada asignación tiene `effective_from` / `effective_to`. Reemplazar o quitar un turno cierra la asignación anterior; nunca se reescriben fechas pasadas.
 - **Turnos nocturnos y rotativos:** la jornada nocturna del día anterior se resuelve siempre antes de calcular un día, así la salida de las 08:00 no se toma como entrada de un turno diurno. Un turno cuya salida es anterior a su entrada se marca nocturno automáticamente.
-- **Horas extra:** el sobretiempo ordinario se reporta absorbido en **Ext 50%**. En feriados, con *Genera 100% en Feriados/FDS* activo, todas las horas van a **Feriado 100%**; si no, 8 h base y el excedente al 100%. En fines de semana con Jornada Diurna Planta y la regla activa, todo va a **Ext 100%**.
+- **Horas extra de lunes a viernes:** 8 h normales y el excedente a **Ext 50%**, igual tenga o no marcada la casilla del perfil. Un día libre trabajado entre semana también se calcula así.
+- **Sábado, domingo y feriado** (el día lo define la hora de **entrada**; una noche de sábado a domingo cuenta como sábado):
+  - Casilla *Genera Horas Extras al 100% en Feriados y Fines de Semana* **activada**: todas las horas del día al 100% (ej. 9 h trabajadas = 9 h al 100%), sin atraso ni salida anticipada.
+  - Casilla **desactivada**: 8 h normales y solo el excedente al 100% (ej. 10 h = 8 normales + 2 al 100%).
+  - En reportes, el feriado va en **Feriado 100%** y el fin de semana en **Ext 100%**.
 - **Atrasos y salidas anticipadas:** solo en días laborables programados (no en feriados ni días libres).
 - **Permisos y vacaciones:** un día con permiso aprobado no genera ausencia, atraso ni horas.
 - **Correcciones manuales:** usan las mismas reglas que el cálculo automático y no se sobrescriben al recalcular.
@@ -81,7 +85,7 @@ Un usuario nuevo sin módulos indicados solo ve el Dashboard. Contraseñas: mín
 
 ```bash
 pip install -r requirements.txt
-PYTHONPATH=. pytest tests            # 100 pruebas
+PYTHONPATH=. pytest tests            # 110 pruebas
 npm install && npm run build:css     # tras cambiar clases Tailwind en templates o app.js
 ```
 

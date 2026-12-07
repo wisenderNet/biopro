@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.3] — 2026-12-07
+
+### Cambiado — regla de horas extra de sábado, domingo y feriado
+- Casilla *Genera Horas Extras al 100% en Feriados y Fines de Semana* **activada**: todas las horas de sábado, domingo o feriado van al 100% para cualquier turno. Antes, en fin de semana solo se aplicaba a quienes tenían Jornada Diurna Planta.
+- Casilla **desactivada**: 8 h normales y el excedente al 100%. Antes, el excedente del sábado iba al 50% salvo en turnos de Planta, de noche o con salida después de las 21:00.
+- Lunes a viernes no cambia: con o sin casilla, 8 h normales y el excedente a Ext 50%.
+- El día de una jornada nocturna lo define su hora de entrada: viernes 20:00 → sábado 08:00 es viernes; sábado 20:00 → domingo 08:00 es sábado.
+- Un día libre trabajado entre semana (rotativos) se calcula como día normal, no como fin de semana.
+- Al arrancar se recalculan automáticamente el mes anterior y el actual con la regla nueva (respeta correcciones manuales y meses cerrados).
+
 ## [1.0.2] — 2026-12-07
 
 ### Cambiado
