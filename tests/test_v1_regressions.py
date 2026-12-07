@@ -584,13 +584,13 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.4"
+    assert __version__ == "1.0.5"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.4"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.5"
     html = client.get("/").text
-    assert "v1.0.4" in html and 'id="app-version-badge"' in html
+    assert "v1.0.5" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.4"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.5"
 
 
 # ---------------------------------------------------------------------------
@@ -632,7 +632,7 @@ def test_v101_report_refreshes_record_missing_a_later_punch(db):
     db.commit()
     data = Reports.get_report_data(db, "diario", date(2026, 11, 30), date(2026, 11, 30))
     row = data["rows"][0]
-    assert row[6] == "2026-11-30 19:15:02"
+    assert row[6] == "19:15:02"
     assert row[4] == "Jornada Diurna Rotativa"
     # Una vez corregido, el reporte no vuelve a recalcular
     assert Engine.sync_range_calculations_if_needed(db, date(2026, 11, 30), date(2026, 11, 30)) == 0
@@ -735,11 +735,11 @@ def _office(db, gen100):
 
 @pytest.mark.parametrize("gen100,day,holiday,expected", [
     (True,  date(2026, 11, 28), False, (0, 0, 600)),    # sábado, casilla SÍ: 10 h al 100%
-    (False, date(2026, 11, 28), False, (480, 0, 120)),  # sábado, casilla NO: 8 normales + 2 al 100%
+    (False, date(2026, 11, 28), False, (480, 120, 0)),  # sábado, casilla NO: 8 normales + 2 en Ext 50% (v1.0.5)
     (True,  date(2026, 11, 29), False, (0, 0, 600)),    # domingo, SÍ
-    (False, date(2026, 11, 29), False, (480, 0, 120)),  # domingo, NO
+    (False, date(2026, 11, 29), False, (480, 120, 0)),  # domingo, NO
     (True,  date(2026, 11, 23), True,  (0, 0, 600)),    # feriado, SÍ
-    (False, date(2026, 11, 23), True,  (480, 0, 120)),  # feriado, NO
+    (False, date(2026, 11, 23), True,  (480, 120, 0)),  # feriado, NO
     (True,  date(2026, 11, 23), False, (480, 120, 0)),  # lunes, SÍ: normal + Ext 50%
     (False, date(2026, 11, 23), False, (480, 120, 0)),  # lunes, NO: igual
 ])
@@ -806,11 +806,11 @@ def test_v104_weekend_and_holiday_100_go_to_feriado_column(db, day, holiday):
     row = data["rows"][0]
     assert row[h.index("Feriado 100%")] == "9.0 hrs"
     assert row[h.index("Ext 100%")] == "-"
-    assert row[h.index("Entrada")] == f"{day} 08:00:00"
-    assert row[h.index("Salida")] == f"{day} 17:30:00"
+    assert row[h.index("Entrada")] == "08:00:00"
+    assert row[h.index("Salida")] == "17:30:00"
 
 
-def test_v104_night_shift_report_shows_exit_date(db):
+def test_v104_night_shift_report_shows_times(db):
     noc = Shift(code="NOC", name="Nocturna", entry_time=time(20), exit_time=time(8), is_overnight=True,
                 has_break=True, break_duration_minutes=30, unmarked_break_penalty_minutes=30, expected_work_minutes=480)
     db.add(noc)
@@ -822,4 +822,107 @@ def test_v104_night_shift_report_shows_exit_date(db):
     db.commit()
     Engine.process_day(db, emp, date(2026, 11, 23))
     row = Reports.get_report_data(db, "diario", date(2026, 11, 23), date(2026, 11, 23))["rows"][0]
-    assert "2026-11-23 19:55:00" in row and "2026-11-24 08:05:00" in row
+    assert "19:55:00" in row and "08:05:00" in row   # v1.0.5: solo la hora
+
+
+# ---------------------------------------------------------------------------
+# v1.0.5 — el reporte recalcula todo al generarse
+# ---------------------------------------------------------------------------
+def _row(db, emp, day):
+    data = Reports.get_report_data(db, "diario", day, day, employee_id=emp.id)
+    h = data["headers"]
+    r = data["rows"][0]
+    return {k: r[h.index(k)] for k in ("Horas Normal", "Ext 50%", "Ext 100%", "Feriado 100%", "Entrada", "Salida", "Estado")}
+
+
+def test_v105_romero_flag_change_is_reflected_when_report_is_generated(db, client):
+    """Caso ROMERO CEDEÑO: se quita la casilla 100% y el reporte debe salir con la regla nueva."""
+    admin = make_user(db)
+    emp = _office(db, gen100=True)
+    sat = date(2026, 11, 28)
+    punch(db, emp, datetime.combine(sat, time(8, 0)))
+    punch(db, emp, datetime.combine(sat, time(18, 30)))
+    db.commit()
+    assert _row(db, emp, sat)["Feriado 100%"] == "10.0 hrs"
+
+    # 1) Cambio desde la pantalla del perfil (API): recalcula de inmediato
+    with patch("app.services.two_way_sync.TwoWaySyncService._push_to_bioaccess_db", return_value={"ok": True}):
+        res = client.put(f"/api/employees/{emp.id}", headers=auth(admin), json={"generates_holiday_overtime": False})
+    assert res.status_code == 200
+    db.expire_all()
+    assert record(db, emp, sat).overtime_50_minutes == 120
+    row = _row(db, emp, sat)
+    assert (row["Horas Normal"], row["Ext 50%"], row["Feriado 100%"]) == ("8.0 hrs", "2.0 hrs", "-")
+
+    # 2) Cambio por cualquier otra vía (sin pasar por la API): el reporte igual lo recalcula al generarse
+    emp.generates_holiday_overtime = True
+    db.commit()
+    row = _row(db, emp, sat)
+    assert (row["Horas Normal"], row["Ext 50%"], row["Feriado 100%"]) == ("0.0 hrs", "-", "10.0 hrs")
+
+
+def test_v105_completed_incomplete_day_follows_current_rules(db, client):
+    """Jornada incompleta completada a mano: conserva la hora corregida y se recalcula con la regla vigente."""
+    admin = make_user(db)
+    emp = _office(db, gen100=True)
+    sun = date(2026, 11, 29)
+    punch(db, emp, datetime.combine(sun, time(8, 0)))
+    db.commit()
+    Engine.process_day(db, emp, sun)
+    rec = record(db, emp, sun)
+    assert rec.status == "missing_punch"
+
+    res = client.post("/api/attendance/correct", headers=auth(admin), json={
+        "attendance_processed_id": rec.id, "field_changed": "last_check_out",
+        "new_value": "2026-11-29 18:30", "reason": "Olvidó marcar salida"})
+    assert res.status_code == 200
+    row = _row(db, emp, sun)
+    assert (row["Salida"], row["Feriado 100%"]) == ("18:30:00", "10.0 hrs")
+
+    emp.generates_holiday_overtime = False
+    db.commit()
+    row = _row(db, emp, sun)
+    assert (row["Entrada"], row["Salida"]) == ("08:00:00", "18:30:00")      # la corrección se conserva
+    assert (row["Horas Normal"], row["Ext 50%"], row["Feriado 100%"]) == ("8.0 hrs", "2.0 hrs", "-")
+    assert record(db, emp, sun).is_manually_corrected is True
+
+
+def test_v105_new_punch_after_report_is_included_next_time(db):
+    emp = _office(db, gen100=False)
+    mon = date(2026, 11, 23)
+    punch(db, emp, datetime.combine(mon, time(8, 30)))
+    db.commit()
+    assert _row(db, emp, mon)["Estado"] == "MISSING_PUNCH"
+    punch(db, emp, datetime.combine(mon, time(17, 30)))     # llega la salida (sync o archivo USB)
+    db.commit()
+    row = _row(db, emp, mon)
+    assert (row["Salida"], row["Estado"]) == ("17:30:00", "PRESENT")
+
+
+def test_v105_manual_minute_adjustment_is_kept(db, client):
+    admin = make_user(db)
+    emp = _office(db, gen100=False)
+    mon = date(2026, 11, 23)
+    punch(db, emp, datetime.combine(mon, time(8, 30)))
+    punch(db, emp, datetime.combine(mon, time(19, 30)))
+    db.commit()
+    Engine.process_day(db, emp, mon)
+    rec = record(db, emp, mon)
+    res = client.post("/api/attendance/correct", headers=auth(admin), json={
+        "attendance_processed_id": rec.id, "field_changed": "overtime_25_minutes", "new_value": "60",
+        "reason": "Solo 1 h extra autorizada"})
+    assert res.status_code == 200
+    assert _row(db, emp, mon)["Ext 50%"] == "1.0 hrs"
+
+
+def test_v105_closed_period_not_recalculated_by_report(db):
+    emp = _office(db, gen100=True)
+    sat = date(2026, 11, 28)
+    punch(db, emp, datetime.combine(sat, time(8, 0)))
+    punch(db, emp, datetime.combine(sat, time(18, 30)))
+    db.commit()
+    Engine.process_day(db, emp, sat)
+    db.add(PayrollPeriod(name="Nov", start_date=date(2026, 11, 1), end_date=date(2026, 11, 30)))
+    emp.generates_holiday_overtime = False
+    db.commit()
+    assert _row(db, emp, sat)["Feriado 100%"] == "10.0 hrs"   # mes cerrado: se mantiene lo pagado

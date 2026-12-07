@@ -192,6 +192,10 @@ def update_employee(employee_id: int, data: EmployeeUpdate, db: Session = Depend
         if field in update_dict and not (update_dict[field] or "").strip():
             raise HTTPException(status_code=400, detail="Nombres y apellidos no pueden quedar vacíos.")
 
+    recalc_needed = any(
+        k in update_dict and update_dict[k] != getattr(emp, k)
+        for k in ("generates_holiday_overtime", "is_active")
+    )
     for k, v in update_dict.items():
         setattr(emp, k, v.strip() if isinstance(v, str) else v)
 
@@ -206,6 +210,15 @@ def update_employee(employee_id: int, data: EmployeeUpdate, db: Session = Depend
                 + (f". Aviso biométrico: {sync_warning}" if sync_warning else "")
     ))
     db.commit()
+
+    # Cambió una regla de cálculo del empleado: recalcular sus meses abiertos de inmediato
+    if recalc_needed and emp.is_active:
+        try:
+            from app.services.attendance_engine import AttendanceCalculationEngine
+            AttendanceCalculationEngine.recalculate_for_employee(db, emp.id)
+        except Exception as e:
+            logger.warning(f"Aviso al recalcular asistencia tras cambiar el perfil del empleado {emp.id}: {e}")
+
     db.refresh(emp)
     return emp
 

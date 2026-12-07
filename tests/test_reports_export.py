@@ -7,7 +7,9 @@ from app.database import Base
 from app.models.department import Department
 from app.models.shift import Shift
 from app.models.employee import Employee
-from app.models.attendance_record import AttendanceProcessed
+from app.models.attendance_record import AttendanceProcessed, AttendanceCorrection
+from app.models.attendance_raw import AttendanceRaw
+from app.models.shift import EmployeeShift
 from app.services.report_generator import ReportGeneratorService
 
 @pytest.fixture
@@ -36,18 +38,11 @@ def test_db():
     session.add(shift)
     session.flush()
 
-    rec = AttendanceProcessed(
-        employee_id=emp.id,
-        date=date(2026, 10, 15),
-        shift_id=shift.id,
-        first_check_in=datetime(2026, 10, 15, 8, 0, 0),
-        last_check_out=datetime(2026, 10, 15, 17, 0, 0),
-        total_worked_minutes=480,
-        regular_minutes=480,
-        late_minutes=0,
-        status="present"
-    )
-    session.add(rec)
+    # Desde v1.0.5 el reporte recalcula desde las marcaciones crudas: el dato de prueba es la marcación
+    session.add(EmployeeShift(employee_id=emp.id, shift_id=shift.id, effective_from=date(2026, 1, 1),
+                              days_of_week="1,2,3,4,5"))
+    session.add(AttendanceRaw(user_pin="101", employee_id=emp.id, timestamp=datetime(2026, 10, 15, 8, 0, 0), punch_state=0))
+    session.add(AttendanceRaw(user_pin="101", employee_id=emp.id, timestamp=datetime(2026, 10, 15, 17, 0, 0), punch_state=1))
     session.commit()
 
     yield session
@@ -62,8 +57,10 @@ def test_report_data_generation(test_db):
         end_date=date(2026, 10, 31)
     )
 
-    assert report_data["total_records"] == 1
-    assert "Carlos" in str(report_data["rows"][0])
+    # Una fila por día del mes (incluye ausencias y descansos) y el 15 recalculado desde sus marcaciones
+    assert report_data["total_records"] == 31
+    row15 = next(r for r in report_data["rows"] if r[0] == "2026-10-15")
+    assert "Carlos" in row15[2] and row15[-1] == "PRESENT"
     assert len(report_data["headers"]) > 5
 
 def test_inactive_employee_excluded_from_reports(test_db):
@@ -103,7 +100,7 @@ def test_inactive_employee_excluded_from_reports(test_db):
         end_date=date(2026, 10, 31)
     )
     # Solo Carlos (activo) debe estar presente, no Juan Inactivo
-    assert report_data["total_records"] == 1
+    assert report_data["total_records"] == 31
     assert "Juan" not in str(report_data["rows"])
 
 def test_excel_export_bytes(test_db):
@@ -170,6 +167,12 @@ def test_overtime_25_consolidated_into_50_and_excel_summary(test_db):
         status="present"
     )
     test_db.add_all([rec1, rec2])
+    test_db.flush()
+    # Minutos ajustados a mano por un supervisor: el recálculo del reporte los conserva tal cual
+    for r in (rec1, rec2):
+        r.is_manually_corrected = True
+        test_db.add(AttendanceCorrection(attendance_processed_id=r.id, field_changed="overtime_25_minutes",
+                                         old_value="0", new_value=str(r.overtime_25_minutes), reason="prueba"))
     test_db.commit()
 
     report_data = ReportGeneratorService.get_report_data(

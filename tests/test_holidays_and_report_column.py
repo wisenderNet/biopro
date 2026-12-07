@@ -151,7 +151,9 @@ def test_employee_generates_holiday_overtime_toggle(holiday_test_db):
     db.commit()
     rec_false = AttendanceCalculationEngine.process_day(db, emp, d_holiday, force_recalculate=True)
     assert rec_false.regular_minutes == 480  # 8.0 hrs normales
-    assert rec_false.overtime_100_minutes == 120  # 2.0 hrs extras al 100%
+    # Desde v1.0.5 el excedente con la casilla desactivada se reporta en Ext 50%
+    assert rec_false.overtime_50_minutes == 120
+    assert rec_false.overtime_100_minutes == 0
 
     rep_data_false = ReportGeneratorService.get_report_data(
         db=db, report_type="diario", start_date=d_holiday, end_date=d_holiday, employee_id=emp.id
@@ -161,7 +163,8 @@ def test_employee_generates_holiday_overtime_toggle(holiday_test_db):
     idx_holiday_100 = headers.index("Feriado 100%")
     row_false = rep_data_false["rows"][0]
     assert row_false[idx_reg] == "8.0 hrs"
-    assert row_false[idx_holiday_100] == "2.0 hrs"
+    assert row_false[headers.index("Ext 50%")] == "2.0 hrs"
+    assert row_false[idx_holiday_100] == "-"
 
     # Caso 2: generates_holiday_overtime = True
     emp.generates_holiday_overtime = True

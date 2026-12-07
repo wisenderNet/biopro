@@ -58,6 +58,86 @@ def scheduled_bounds(shift: Shift, target_date: date) -> Tuple[datetime, datetim
     return entry, datetime.combine(exit_day, shift.exit_time)
 
 
+_CTX = threading.local()
+
+
+class CalcContext:
+    """
+    Datos precargados para calcular muchos empleados/días con pocas consultas:
+    asignaciones, feriados, permisos, períodos cerrados, marcaciones y registros existentes.
+    """
+    def __init__(self, db: Session, employees: List[Employee], start: date, end: date):
+        from sqlalchemy.orm import joinedload
+        emp_ids = [e.id for e in employees]
+        pin_to_emp = {e.biometric_pin: e.id for e in employees}
+        self.emp_ids = set(emp_ids)
+        self.p_start = datetime.combine(start - timedelta(days=MAX_NIGHT_CHAIN_DAYS + 1), time(0, 0))
+        self.p_end = datetime.combine(end + timedelta(days=2), time(23, 59, 59))
+        self.r_start = start - timedelta(days=MAX_NIGHT_CHAIN_DAYS + 1)
+        self.r_end = end
+
+        self.assignments: Dict[int, List[EmployeeShift]] = {i: [] for i in emp_ids}
+        self.punches: Dict[int, List[AttendanceRaw]] = {i: [] for i in emp_ids}
+        self.leaves: Dict[int, List[Leave]] = {i: [] for i in emp_ids}
+        self.records: Dict[Tuple[int, date], AttendanceProcessed] = {}
+        if not emp_ids:
+            self.holidays_exact, self.holidays_recurring, self.periods = {}, {}, []
+            self.default_shift_loaded, self.default_shift = False, None
+            return
+
+        for a in db.query(EmployeeShift).options(joinedload(EmployeeShift.shift)).filter(
+                EmployeeShift.employee_id.in_(emp_ids), EmployeeShift.is_active == True
+        ).order_by(EmployeeShift.id.asc()).all():
+            self.assignments[a.employee_id].append(a)
+
+        for p in db.query(AttendanceRaw).filter(
+            or_(AttendanceRaw.employee_id.in_(emp_ids), AttendanceRaw.user_pin.in_(list(pin_to_emp.keys()))),
+            AttendanceRaw.timestamp >= self.p_start,
+            AttendanceRaw.timestamp <= self.p_end
+        ).order_by(AttendanceRaw.timestamp.asc(), AttendanceRaw.id.asc()).all():
+            # Misma regla que la consulta directa: employee_id del empleado o su PIN
+            owners = set()
+            if p.employee_id in self.emp_ids:
+                owners.add(p.employee_id)
+            if p.user_pin in pin_to_emp:
+                owners.add(pin_to_emp[p.user_pin])
+            for o in owners:
+                self.punches[o].append(p)
+
+        for l in db.query(Leave).filter(
+            Leave.employee_id.in_(emp_ids), Leave.status == "approved",
+            Leave.start_date <= end, Leave.end_date >= self.r_start
+        ).all():
+            self.leaves[l.employee_id].append(l)
+
+        for r in db.query(AttendanceProcessed).filter(
+            AttendanceProcessed.employee_id.in_(emp_ids),
+            AttendanceProcessed.date >= self.r_start,
+            AttendanceProcessed.date <= end + timedelta(days=1)
+        ).all():
+            self.records[(r.employee_id, r.date)] = r
+
+        self.holidays_exact = {}
+        self.holidays_recurring = {}
+        for h in db.query(Holiday).all():
+            self.holidays_exact[h.date] = h
+            if h.is_recurring:
+                self.holidays_recurring.setdefault((h.date.month, h.date.day), h)
+        self.periods = db.query(PayrollPeriod).all()
+        self.default_shift_loaded = False
+        self.default_shift = None
+
+    def covers_punches(self, employee_id: int, start: datetime, end: datetime) -> bool:
+        return employee_id in self.emp_ids and start >= self.p_start and end <= self.p_end
+
+    def covers_record(self, employee_id: int, d: date) -> bool:
+        return employee_id in self.emp_ids and self.r_start <= d <= self.r_end + timedelta(days=1)
+
+
+def _ctx() -> Optional[CalcContext]:
+    return getattr(_CTX, "c", None)
+
+
 @dataclass
 class DayResolution:
     """Resultado de emparejar las marcaciones de un empleado con su turno para un día."""
@@ -75,6 +155,10 @@ class AttendanceCalculationEngine:
     # ------------------------------------------------------------------
     @classmethod
     def _effective_assignments(cls, db: Session, employee_id: int, target_date: date) -> List[EmployeeShift]:
+        c = _ctx()
+        if c is not None and employee_id in c.emp_ids:
+            return [a for a in c.assignments.get(employee_id, [])
+                    if a.effective_from <= target_date and (a.effective_to is None or a.effective_to >= target_date)]
         return db.query(EmployeeShift).filter(
             EmployeeShift.employee_id == employee_id,
             EmployeeShift.is_active == True,
@@ -84,6 +168,16 @@ class AttendanceCalculationEngine:
 
     @classmethod
     def _default_shift(cls, db: Session) -> Optional[Shift]:
+        c = _ctx()
+        if c is not None:
+            if not c.default_shift_loaded:
+                c.default_shift_loaded = True
+                c.default_shift = cls._load_default_shift(db)
+            return c.default_shift
+        return cls._load_default_shift(db)
+
+    @classmethod
+    def _load_default_shift(cls, db: Session) -> Optional[Shift]:
         default_shift = db.query(Shift).filter(
             Shift.is_active == True,
             or_(Shift.code == "OFICINA_REGULAR", Shift.name.ilike("%Jornada Diurna Oficina%"))
@@ -95,6 +189,9 @@ class AttendanceCalculationEngine:
 
     @classmethod
     def is_period_closed(cls, db: Session, target_date: date) -> bool:
+        c = _ctx()
+        if c is not None:
+            return any(p.start_date <= target_date <= p.end_date for p in c.periods)
         return db.query(PayrollPeriod.id).filter(
             PayrollPeriod.start_date <= target_date,
             PayrollPeriod.end_date >= target_date
@@ -102,6 +199,10 @@ class AttendanceCalculationEngine:
 
     @classmethod
     def get_active_leave(cls, db: Session, employee_id: int, target_date: date) -> Optional[Leave]:
+        c = _ctx()
+        if c is not None and employee_id in c.emp_ids:
+            return next((l for l in c.leaves.get(employee_id, [])
+                         if l.start_date <= target_date <= l.end_date), None)
         return db.query(Leave).filter(
             Leave.employee_id == employee_id,
             Leave.status == "approved",
@@ -111,6 +212,9 @@ class AttendanceCalculationEngine:
 
     @classmethod
     def is_holiday(cls, db: Session, target_date: date) -> Optional[Holiday]:
+        c = _ctx()
+        if c is not None:
+            return c.holidays_exact.get(target_date) or c.holidays_recurring.get((target_date.month, target_date.day))
         exact = db.query(Holiday).filter(Holiday.date == target_date).first()
         if exact:
             return exact
@@ -121,7 +225,20 @@ class AttendanceCalculationEngine:
         ).first()
 
     @classmethod
+    def _get_record(cls, db: Session, employee_id: int, d: date) -> Optional[AttendanceProcessed]:
+        c = _ctx()
+        if c is not None and c.covers_record(employee_id, d):
+            return c.records.get((employee_id, d))
+        return db.query(AttendanceProcessed).filter(
+            AttendanceProcessed.employee_id == employee_id,
+            AttendanceProcessed.date == d
+        ).first()
+
+    @classmethod
     def _punches_between(cls, db: Session, employee: Employee, start: datetime, end: datetime) -> List[AttendanceRaw]:
+        c = _ctx()
+        if c is not None and c.covers_punches(employee.id, start, end):
+            return [p for p in c.punches.get(employee.id, []) if start <= p.timestamp <= end]
         return db.query(AttendanceRaw).filter(
             or_(AttendanceRaw.employee_id == employee.id, AttendanceRaw.user_pin == employee.biometric_pin),
             AttendanceRaw.timestamp >= start,
@@ -233,10 +350,7 @@ class AttendanceCalculationEngine:
         carried = False
         prev_date = target_date - timedelta(days=1)
 
-        prev_record = db.query(AttendanceProcessed).filter(
-            AttendanceProcessed.employee_id == employee.id,
-            AttendanceProcessed.date == prev_date
-        ).first()
+        prev_record = cls._get_record(db, employee.id, prev_date)
         trust_prev_record = prev_record is not None and (
             prev_record.is_manually_corrected or cls.is_period_closed(db, prev_date)
         )
@@ -395,10 +509,10 @@ class AttendanceCalculationEngine:
             rec.overtime_100_minutes = net
             rec.overtime_day_minutes = net
         elif special_day:
-            # Desactivado: 8 h normales y solo el excedente al 100%.
+            # Desactivado: 8 h normales y el excedente se reporta en la columna Ext 50%.
             if generates_ot and net > expected:
                 rec.regular_minutes = expected
-                rec.overtime_100_minutes = net - expected
+                rec.overtime_50_minutes = net - expected
                 rec.overtime_night_minutes = net - expected
             else:
                 rec.regular_minutes = net
@@ -418,11 +532,11 @@ class AttendanceCalculationEngine:
         if day_type == "holiday":
             rec.status = "holiday"
             rec.notes = (f"Laborado en {origin_ref} (100% Horas Feriado)" if gen_100
-                         else f"Laborado en {origin_ref} (8h Base + excedente al 100%)")
+                         else f"Laborado en {origin_ref} (8h Base + excedente en Ext 50%)")
         elif day_type == "weekend":
             rec.status = "present"
             rec.notes = (f"Laborado en {origin_ref} (100% Horas Extras)" if gen_100
-                         else f"Laborado en {origin_ref} (8h Base + excedente al 100%)")
+                         else f"Laborado en {origin_ref} (8h Base + excedente en Ext 50%)")
         elif rec.late_minutes > 0 and rec.early_departure_minutes > 0:
             rec.status = "late"
             rec.notes = f"Atraso ({rec.late_minutes} min) y Salida Anticipada ({rec.early_departure_minutes} min)"
@@ -449,15 +563,16 @@ class AttendanceCalculationEngine:
                     cache: Optional[Dict] = None, commit: bool = True) -> AttendanceProcessed:
         """Calcula y guarda la asistencia de un empleado para un día."""
         with _CALC_LOCK:
-            existing = db.query(AttendanceProcessed).filter(
-                AttendanceProcessed.employee_id == employee.id,
-                AttendanceProcessed.date == target_date
-            ).first()
+            existing = cls._get_record(db, employee.id, target_date)
 
-            # Correcciones manuales y períodos de nómina cerrados nunca se sobrescriben automáticamente
-            if existing and existing.is_manually_corrected and not force_recalculate:
-                return existing
+            # Períodos de nómina cerrados nunca se modifican
             if existing and cls.is_period_closed(db, target_date):
+                return existing
+            # Jornada corregida a mano: se conservan sus horas corregidas y se recalcula el resto
+            # (horas extra, feriado, fin de semana, casilla 100%) con la configuración actual.
+            if existing and existing.is_manually_corrected and not force_recalculate:
+                cls._refresh_corrected_record(db, employee, existing)
+                cls._finish(db, commit)
                 return existing
 
             res = cls.resolve_day(db, employee, target_date, cache)
@@ -467,6 +582,9 @@ class AttendanceCalculationEngine:
             if not existing:
                 existing = AttendanceProcessed(employee_id=employee.id, date=target_date)
                 db.add(existing)
+                c = _ctx()
+                if c is not None:
+                    c.records[(employee.id, target_date)] = existing
             existing.shift_id = shift.id if shift else None
             existing.shift = shift
             existing.is_manually_corrected = False
@@ -578,6 +696,34 @@ class AttendanceCalculationEngine:
             cls._finish(db, commit)
             return existing
 
+    @classmethod
+    def _refresh_corrected_record(cls, db: Session, employee: Employee, rec: AttendanceProcessed) -> None:
+        """
+        Una jornada completada a mano (corrección de entrada y/o salida) se recalcula con sus horas
+        corregidas, para que reflejen cambios posteriores del perfil, turno o feriados. Si el
+        supervisor ajustó directamente minutos o el estado, el registro queda tal cual.
+        """
+        from app.models.attendance_record import AttendanceCorrection
+        fields = {f for (f,) in db.query(AttendanceCorrection.field_changed)
+                  .filter(AttendanceCorrection.attendance_processed_id == rec.id).all()} if rec.id else set()
+        punch_fields = {"first_check_in", "last_check_out", "both"}
+        if not fields or (fields - punch_fields):
+            return
+        if not rec.first_check_in or not rec.last_check_out:
+            return
+        shift = rec.shift
+        assignment = None
+        if shift is None:
+            last_same = rec.last_check_out if rec.last_check_out.date() == rec.date else None
+            shift, assignment = cls._select_shift(db, rec.employee_id, rec.date, rec.first_check_in, last_same)
+            rec.shift_id = shift.id if shift else None
+            rec.shift = shift
+        notes = rec.notes
+        real_break = (rec.break_out, rec.break_in) if rec.break_out and rec.break_in else None
+        cls._apply_metrics(db, rec, employee, shift, assignment, rec.first_check_in, rec.last_check_out, real_break)
+        rec.notes = notes
+        rec.is_manually_corrected = True
+
     @staticmethod
     def _finish(db: Session, commit: bool) -> None:
         if commit:
@@ -606,34 +752,11 @@ class AttendanceCalculationEngine:
         errors = 0
 
         with _CALC_LOCK:
-            for emp in employees:
-                cache: Dict = {}
-                try:
-                    # Una jornada nocturna del día anterior al rango puede cerrarse con marcaciones
-                    # de hoy (ej. 30-nov 20:00 -> 1-dic 08:00): se completa si quedó incompleta.
-                    prev_day = start_date - timedelta(days=1)
-                    prev_rec = db.query(AttendanceProcessed).filter(
-                        AttendanceProcessed.employee_id == emp.id,
-                        AttendanceProcessed.date == prev_day
-                    ).first()
-                    if prev_rec and prev_rec.status == "missing_punch" and not prev_rec.is_manually_corrected \
-                            and prev_rec.shift and shift_crosses_midnight(prev_rec.shift):
-                        cls.process_day(db, emp, prev_day, cache=cache, commit=False)
-
-                    curr = start_date
-                    while curr <= end_date:
-                        cls.process_day(db, emp, curr, force_recalculate=force_recalculate, cache=cache, commit=False)
-                        total_days += 1
-                        curr += timedelta(days=1)
-                    db.commit()
-                except IntegrityError as e:
-                    db.rollback()
-                    errors += 1
-                    logger.warning(f"Conflicto al calcular empleado {emp.id}; se reintentará en el próximo ciclo: {e.orig}")
-                except Exception as e:
-                    db.rollback()
-                    errors += 1
-                    logger.error(f"Error al calcular asistencia del empleado {emp.id}: {e}")
+            _CTX.c = CalcContext(db, employees, start_date, end_date)
+            try:
+                errors, total_days = cls._calculate_employees(db, employees, start_date, end_date, force_recalculate)
+            finally:
+                _CTX.c = None
 
         return {
             "employees_count": len(employees),
@@ -643,6 +766,41 @@ class AttendanceCalculationEngine:
             "errors": errors,
             "message": f"Cálculo completado: {len(employees)} empleados evaluados entre {start_date} y {end_date}."
         }
+
+    @classmethod
+    def _calculate_employees(cls, db: Session, employees: List[Employee], start_date: date, end_date: date,
+                             force_recalculate: bool) -> Tuple[int, int]:
+        total_days = 0
+        errors = 0
+        # Un punto de guardado por empleado: un error aísla solo a ese empleado y, a diferencia de un
+        # commit por empleado, no invalida los datos precargados del resto.
+        for emp in employees:
+            cache: Dict = {}
+            try:
+                with db.begin_nested():
+                    # Una jornada nocturna del día anterior al rango puede cerrarse con marcaciones
+                    # de hoy (ej. 30-nov 20:00 -> 1-dic 08:00): se completa si quedó incompleta.
+                    prev_day = start_date - timedelta(days=1)
+                    prev_rec = cls._get_record(db, emp.id, prev_day)
+                    if prev_rec and prev_rec.status == "missing_punch" and not prev_rec.is_manually_corrected \
+                            and prev_rec.shift and shift_crosses_midnight(prev_rec.shift):
+                        cls.process_day(db, emp, prev_day, cache=cache, commit=False)
+
+                    curr = start_date
+                    days = 0
+                    while curr <= end_date:
+                        cls.process_day(db, emp, curr, force_recalculate=force_recalculate, cache=cache, commit=False)
+                        days += 1
+                        curr += timedelta(days=1)
+                total_days += days
+            except Exception as e:
+                errors += 1
+                c = _ctx()
+                if c is not None:
+                    c.emp_ids.discard(emp.id)
+                logger.warning(f"No se pudo calcular la asistencia del empleado {emp.id}; se reintentará: {e}")
+        db.commit()
+        return errors, total_days
 
     @classmethod
     def calculate_for_punches(cls, db: Session, pins_dates: Dict[str, set]) -> int:
@@ -701,17 +859,15 @@ class AttendanceCalculationEngine:
     @classmethod
     def recalculate_for_employee(cls, db: Session, employee_id: int, from_date: Optional[date] = None,
                                  to_date: Optional[date] = None) -> int:
-        query = db.query(AttendanceProcessed).filter(
-            AttendanceProcessed.employee_id == employee_id,
-            AttendanceProcessed.is_manually_corrected == False
-        )
-        if from_date:
-            query = query.filter(AttendanceProcessed.date >= from_date)
-        if to_date:
-            query = query.filter(AttendanceProcessed.date <= to_date)
-        count = cls._recalculate_records(db, query.all())
-        logger.info(f"Recalculados {count} registros de asistencia para el colaborador ID {employee_id}.")
-        return count
+        """Recalcula todas las jornadas del empleado en el rango (por defecto, mes anterior y actual)."""
+        today = get_ecuador_now().date()
+        end = min(to_date or today, today)
+        start = from_date or (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+        if start > end:
+            return 0
+        res = cls.calculate_range(db, start, end, employee_id=employee_id)
+        logger.info(f"Recalculadas {res['days_processed']} jornadas del colaborador ID {employee_id} ({start} a {end}).")
+        return res["days_processed"]
 
     @classmethod
     def sync_range_calculations_if_needed(cls, db: Session, start_date: date, end_date: date,

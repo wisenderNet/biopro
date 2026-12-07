@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.5] — 2026-12-07
+
+### Cambiado
+- **El reporte recalcula todo al generarse.** Cada vez que se genera un reporte (pantalla, Excel o PDF) se vuelve a calcular el rango completo con las marcaciones, turnos, permisos, feriados y la configuración del empleado vigentes en ese momento. Ya no se muestran cálculos guardados de antes (caso ROMERO CEDEÑO). Los períodos de nómina cerrados no se tocan.
+- **Jornadas completadas a mano** (entrada o salida corregida) conservan la hora corregida y se recalculan con la regla vigente. Los ajustes manuales de minutos o de estado se respetan tal cual.
+- Al cambiar en el perfil la casilla *Genera Horas Extras al 100%…* o el estado activo, se recalcula al instante desde el mes anterior.
+- Casilla **desactivada** en sábado, domingo o feriado: 8 h normales y el excedente ahora va en la columna **Ext 50%** (antes en Feriado 100%). El cálculo no cambia.
+- **Entrada**, **Salida** y los breaks muestran solo la hora.
+- Recálculo masivo ~20 veces más rápido (precarga por rango y un solo commit).
+
 ## [1.0.4] — 2026-12-07
 
 ### Cambiado

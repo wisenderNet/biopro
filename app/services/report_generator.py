@@ -5,6 +5,7 @@ from datetime import datetime, date
 from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
+from sqlalchemy.orm import joinedload
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
@@ -111,11 +112,21 @@ class ReportGeneratorService:
     def get_report_data(cls, db: Session, report_type: str, start_date: date, end_date: date, employee_id: Optional[int] = None, department_id: Optional[int] = None) -> Dict[str, Any]:
         """Recopila y estructura los datos para cualquiera de los 11 reportes del sistema."""
         
-        # Sincronizar y recalcular automáticamente cualquier registro que no coincida con el turno asignado
-        AttendanceCalculationEngine.sync_range_calculations_if_needed(db, start_date, end_date, employee_id, department_id)
+        # Al generar el reporte se recalcula TODO el rango con la configuración vigente (turnos,
+        # casilla 100% del perfil, feriados, permisos, marcaciones y jornadas completadas a mano),
+        # para no mostrar nunca datos guardados desactualizados. Respeta períodos cerrados.
+        if report_type != "sincronizacion_dispositivos":
+            today = get_ecuador_now().date()
+            calc_end = min(end_date, today)
+            if start_date <= calc_end:
+                AttendanceCalculationEngine.calculate_range(
+                    db, start_date, calc_end, employee_id=employee_id, department_id=department_id)
 
         # Filtro base para asistencia procesada (solo empleados activos)
-        query = db.query(AttendanceProcessed).join(Employee).filter(
+        query = db.query(AttendanceProcessed).join(Employee).options(
+            joinedload(AttendanceProcessed.employee).joinedload(Employee.department),
+            joinedload(AttendanceProcessed.shift)
+        ).filter(
             Employee.is_active == True,
             AttendanceProcessed.date >= start_date,
             AttendanceProcessed.date <= end_date
@@ -149,8 +160,8 @@ class ReportGeneratorService:
                     f"{emp.last_name}, {emp.first_name}",
                     r.origin_reference or "Día Regular",
                     r.shift.name if r.shift else "N/A",
-                    r.first_check_in.strftime("%Y-%m-%d %H:%M:%S") if r.first_check_in else "--:--",
-                    r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--",
+                    r.first_check_in.strftime("%H:%M:%S") if r.first_check_in else "--:--",
+                    r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--",
                     f"{r.break_minutes or 0} min",
                     f"{round((r.regular_minutes or 0) / 60.0, 1)} hrs",
                     "-",
@@ -181,10 +192,10 @@ class ReportGeneratorService:
                     f"{emp.last_name}, {emp.first_name}",
                     r.origin_reference or "Día Regular",
                     r.shift.name if r.shift else "N/A",
-                    r.first_check_in.strftime("%Y-%m-%d %H:%M:%S") if r.first_check_in else "--:--",
-                    r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--",
-                    r.break_out.strftime("%Y-%m-%d %H:%M:%S") if r.break_out else "--:--",
-                    r.break_in.strftime("%Y-%m-%d %H:%M:%S") if r.break_in else "--:--",
+                    r.first_check_in.strftime("%H:%M:%S") if r.first_check_in else "--:--",
+                    r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--",
+                    r.break_out.strftime("%H:%M:%S") if r.break_out else "--:--",
+                    r.break_in.strftime("%H:%M:%S") if r.break_in else "--:--",
                     f"{round((r.regular_minutes or 0) / 60.0, 1)} hrs",
                     "-",
                     _hrs(ot["ot_50"]),
@@ -301,7 +312,7 @@ class ReportGeneratorService:
                 emp = r.employee
                 day_name = cls.DIAS_SEMANA[r.date.weekday()]
                 sched_entry = r.shift.entry_time.strftime("%H:%M:%S") if r.shift else "--:--"
-                real_entry = r.first_check_in.strftime("%Y-%m-%d %H:%M:%S") if r.first_check_in else "--:--"
+                real_entry = r.first_check_in.strftime("%H:%M:%S") if r.first_check_in else "--:--"
                 rows.append([
                     r.date.strftime("%Y-%m-%d"),
                     day_name,
@@ -325,7 +336,7 @@ class ReportGeneratorService:
                 emp = r.employee
                 day_name = cls.DIAS_SEMANA[r.date.weekday()]
                 sched_exit = r.shift.exit_time.strftime("%H:%M:%S") if r.shift else "--:--"
-                real_exit = r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--"
+                real_exit = r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--"
                 rows.append([
                     r.date.strftime("%Y-%m-%d"),
                     day_name,
@@ -419,7 +430,7 @@ class ReportGeneratorService:
                     f"{emp.last_name}, {emp.first_name}",
                     emp.department.name if emp.department else "Sin Asignar",
                     r.origin_reference or "Día Regular",
-                    r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--",
+                    r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--",
                     "-",
                     _hrs(ot["ot_50"]),
                     _hrs(ot["ot_100"]),
@@ -452,8 +463,8 @@ class ReportGeneratorService:
                     day_name,
                     f"{emp.last_name}, {emp.first_name}",
                     r.status.upper(),
-                    r.first_check_in.strftime("%Y-%m-%d %H:%M:%S") if r.first_check_in else "--:--",
-                    r.last_check_out.strftime("%Y-%m-%d %H:%M:%S") if r.last_check_out else "--:--",
+                    r.first_check_in.strftime("%H:%M:%S") if r.first_check_in else "--:--",
+                    r.last_check_out.strftime("%H:%M:%S") if r.last_check_out else "--:--",
                     "PENDIENTE REVISIÓN",
                     r.notes or ""
                 ])

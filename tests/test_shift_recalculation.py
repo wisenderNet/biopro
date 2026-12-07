@@ -291,7 +291,9 @@ def test_rotative_shift_weekend_identification(shift_test_db):
     record = AttendanceCalculationEngine.process_day(db, emp, d, force_recalculate=True)
     assert record.total_worked_minutes == 690
     assert record.regular_minutes == 480
-    assert record.overtime_100_minutes == 210  # 3h30 al 100% en fin de semana
+    # Casilla 100% desactivada: 8 h normales y el excedente (3h30) se reporta en Ext 50% (v1.0.5)
+    assert record.overtime_50_minutes == 210
+    assert record.overtime_100_minutes == 0
     assert record.overtime_25_minutes == 0
     assert "Fin de Semana (Domingo)" in record.origin_reference
 
