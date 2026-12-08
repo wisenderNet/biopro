@@ -1,4 +1,4 @@
-# BioControl ZKTeco SenseFace 2A — v1.0.7
+# BioControl ZKTeco SenseFace 2A — v1.0.8
 
 Sistema de control de asistencia para equipos **ZKTeco SenseFace 2A** integrado con **ZKBioAccess**: ingesta de marcaciones (ADMS Push, Pull TCP 4370, repositorio BioAccess y archivos USB/Excel), motor de cálculo con turnos fijos, nocturnos y rotativos, feriados, permisos, horas extra según la política de la empresa, reportes Excel/PDF y respaldos.
 

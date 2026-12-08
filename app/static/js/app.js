@@ -1691,14 +1691,59 @@ async function loadEmployees(keepPage = false) {
   }
 }
 
+// Orden de la tabla de empleados: clic en el encabezado (un clic ascendente, otro descendente)
+let employeeSort = { key: "name", dir: 1 };
+
+function _pinSortValue(pin) {
+  const m = String(pin || "").match(/^(\d+)(.*)$/);
+  return m ? [parseInt(m[1], 10), m[2]] : [Number.MAX_SAFE_INTEGER, String(pin || "")];
+}
+
+function _employeeSortValue(e, key) {
+  switch (key) {
+    case "pin": return _pinSortValue(e.biometric_pin);
+    case "department": return [(e.department ? e.department.name : "\uffff").toLowerCase()];
+    case "biometrics": return [(e.has_face ? 2 : 0) + (e.has_fingerprint ? 1 : 0)];
+    case "status": return [e.is_active ? 0 : 1];
+    case "holiday": return [e.generates_holiday_overtime ? 0 : 1];
+    case "shift": return [((e.assigned_shifts && e.assigned_shifts[0]) ? e.assigned_shifts[0].name : "\uffff").toLowerCase()];
+    default: return [`${e.last_name || ""} ${e.first_name || ""}`.toLowerCase()];
+  }
+}
+
+function sortEmployees(key) {
+  employeeSort = employeeSort.key === key ? { key, dir: -employeeSort.dir } : { key, dir: 1 };
+  renderEmployeesTable();
+}
+
+function _applyEmployeeSort(list) {
+  const { key, dir } = employeeSort;
+  const name = e => `${e.last_name || ""} ${e.first_name || ""}`.toLowerCase();
+  const sorted = [...list].sort((a, b) => {
+    const va = _employeeSortValue(a, key), vb = _employeeSortValue(b, key);
+    for (let i = 0; i < Math.max(va.length, vb.length); i++) {
+      const x = va[i], y = vb[i];
+      if (x === y) continue;
+      if (typeof x === "number" && typeof y === "number") return (x - y) * dir;
+      return String(x ?? "").localeCompare(String(y ?? ""), "es", { numeric: true }) * dir;
+    }
+    return name(a).localeCompare(name(b), "es");   // desempate estable por nombre
+  });
+  document.querySelectorAll("[data-sort-icon]").forEach(i => {
+    const active = i.dataset.sortIcon === key;
+    i.className = `fa-solid ${active ? (dir === 1 ? "fa-sort-up" : "fa-sort-down") : "fa-sort"} text-[10px] ml-0.5 ${active ? "text-zkblue-600" : "text-slate-300"}`;
+  });
+  return sorted;
+}
+
 function renderEmployeesTable(list) {
   if (list) filteredEmployeesList = list;
-  const currentList = filteredEmployeesList || currentEmployees || [];
+  const currentList = _applyEmployeeSort(filteredEmployeesList || currentEmployees || []);
   const tbody = document.getElementById("employees-table-body");
   if (!tbody) return;
 
   if (!currentList.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-400">No hay empleados registrados</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="text-center py-6 text-slate-400">No hay empleados registrados</td></tr>`;
     renderPaginationControls({
       controlsId: "employees-pagination-controls",
       infoId: "employees-pagination-info",
@@ -1742,6 +1787,7 @@ function renderEmployeesTable(list) {
 
     return `
     <tr class="hover:bg-slate-50 transition">
+      <td class="py-3 px-4"><span class="font-mono text-xs font-bold px-2 py-0.5 rounded border ${/-B\d+$/.test(e.biometric_pin) ? 'bg-slate-50 text-slate-400 border-slate-200' : 'bg-sky-50 text-zkblue-700 border-sky-200'}" title="${/-B\d+$/.test(e.biometric_pin) ? 'Ficha archivada: su PIN pasó a otra persona' : 'PIN en el biométrico'}">${escapeHtml(e.biometric_pin)}</span></td>
       <td class="py-3 px-4 font-semibold text-slate-800 cursor-pointer hover:text-zkblue-600" onclick="editEmployee(${e.id})" title="Ver perfil de empleado">${escapeHtml(e.last_name)}, ${escapeHtml(e.first_name)}</td>
       <td class="py-3 px-4 text-slate-600">${e.department ? escapeHtml(e.department.name) : '<span class="text-slate-400">Sin asignar</span>'}</td>
       <td class="py-3 px-4">

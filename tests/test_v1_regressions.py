@@ -584,13 +584,13 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.7"
+    assert __version__ == "1.0.8"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.7"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.8"
     html = client.get("/").text
-    assert "v1.0.7" in html and 'id="app-version-badge"' in html
+    assert "v1.0.8" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.7"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.8"
 
 
 # ---------------------------------------------------------------------------

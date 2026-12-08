@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.8] — 2026-12-08
+
+### Cambiado — tabla de Empleados
+- Nueva columna **PIN** del biométrico. Las fichas archivadas (por ejemplo "8-B39") se muestran en gris.
+- Todas las columnas (PIN, Nombre, Departamento, Biometría, Estado, Feriados y FDS, Turnos) se **ordenan con un clic** en el encabezado; otro clic invierte el orden. El PIN se ordena como número (8, 72, 134) y el orden se mantiene al filtrar y cambiar de página.
+
 ## [1.0.7] — 2026-12-08
 
 ### Nuevo — asignar a otra persona el PIN que el biométrico ya reasignó
