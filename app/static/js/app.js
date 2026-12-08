@@ -5494,7 +5494,34 @@ function renderBajaReview() {
       <h5 class="font-bold text-xs text-slate-700 flex items-center gap-1.5"><i class="fa-solid fa-lock"></i> Bajas sin aplicar en el equipo (${r.pending_block.length})</h5>
       <p class="text-[11px] text-slate-500">Se dieron de baja antes de la v1.0.6 y su PIN quedó libre en el biométrico. La baja segura los vuelve a crear en el equipo como "BAJA - ...", sin huellas ni rostro, para que el equipo no les dé ese PIN a otras personas. Antes, confirme que nadie nuevo usa ese PIN.</p>
       ${pending}
+    </section>
+    <section class="space-y-2 border-t border-slate-200 pt-4">
+      <h5 class="font-bold text-xs text-slate-700 flex items-center gap-1.5"><i class="fa-solid fa-satellite-dish"></i> Respuesta del biométrico</h5>
+      <p class="text-[11px] text-slate-500">Muestra las órdenes enviadas al equipo para un PIN y si el equipo las ejecutó (correcto), las rechazó o aún no las recoge (pendiente).</p>
+      <div class="flex items-center gap-2">
+        <input id="baja-cmd-pin" placeholder="PIN" class="w-24 px-2 py-1.5 border border-slate-200 rounded text-[11px] font-mono">
+        <button onclick="bajaShowCommands()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold">Consultar</button>
+      </div>
+      <div id="baja-cmd-result"></div>
     </section>`;
+}
+
+async function bajaShowCommands() {
+  const pin = (document.getElementById("baja-cmd-pin").value || "").trim();
+  const box = document.getElementById("baja-cmd-result");
+  if (!pin) { showToast("Escriba el PIN", "error"); return; }
+  box.innerHTML = `<p class="text-[11px] text-slate-400">Consultando…</p>`;
+  const res = await fetchWithAuth(`/api/devices/bioaccess-commands?pin=${encodeURIComponent(pin)}&limit=20`);
+  const data = await res.json();
+  if (!res.ok || !data.ok) { box.innerHTML = `<p class="text-[11px] text-rose-600">${escapeHtml(data.error || data.detail || "No se pudo consultar")}</p>`; return; }
+  if (!data.items.length) { box.innerHTML = `<p class="text-[11px] text-slate-400">No hay órdenes para ese PIN.</p>`; return; }
+  const color = { correcto: "text-emerald-700 bg-emerald-50 border-emerald-200", rechazado: "text-rose-700 bg-rose-50 border-rose-200", pendiente: "text-amber-700 bg-amber-50 border-amber-200" };
+  box.innerHTML = `<div class="max-h-60 overflow-y-auto border border-slate-200 rounded-lg divide-y text-[11px]">
+    ${data.items.map(c => `<div class="px-2 py-1.5 flex items-start gap-2">
+      <span class="shrink-0 px-1.5 py-0.5 rounded border font-semibold ${color[c.status]}">${c.status}${c.return_value && c.return_value !== "0" ? " (" + escapeHtml(c.return_value) + ")" : ""}</span>
+      <span class="font-mono break-all text-slate-700">${escapeHtml(c.content)}</span>
+      <span class="ml-auto shrink-0 text-slate-400">${_fmtDT(c.sent)}</span></div>`).join("")}
+  </div>`;
 }
 
 async function bajaShowPunches(id) {

@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.9] — 2026-12-08
+
+### Corregido — la baja no borraba huellas ni rostro en el SenseFace
+- La orden de "borrar solo las plantillas" no siempre la ejecuta el equipo. Ahora la baja segura **borra al usuario del equipo** (con todas sus huellas, rostros y foto) y enseguida lo **vuelve a crear vacío** como "BAJA - …", con el mismo PIN, sin privilegio, tarjeta ni clave. El PIN sigue ocupado.
+- También se guardan y se borran de BioAccess las fotos de rostro (`pers_biophoto`), para que BioAccess no regenere el rostro en el equipo. Al reactivar se devuelven.
+- Al aplicar la baja, la ficha queda sin huella ni rostro en el sistema.
+
+### Nuevo
+- **Respuesta del biométrico** (Revisión de Bajas): por PIN, muestra cada orden enviada al equipo y si la ejecutó (correcto), la rechazó (con el código) o sigue pendiente.
+
 ## [1.0.8] — 2026-12-08
 
 ### Cambiado — tabla de Empleados

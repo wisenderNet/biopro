@@ -53,6 +53,14 @@ def create_device(data: DeviceCreate, db: Session = Depends(get_db), user=Depend
     db.commit()
     return device
 
+@router.get("/bioaccess-commands")
+def get_bioaccess_command_results(pin: Optional[str] = None, limit: int = Query(30, ge=1, le=200),
+                                  db: Session = Depends(get_db), user=Depends(AuthService.require_module("employees"))):
+    """Órdenes enviadas al biométrico por BioAccess y la respuesta del equipo (para revisar bajas)."""
+    from app.services.two_way_sync import TwoWaySyncService
+    return TwoWaySyncService.device_command_results(pin, limit)
+
+
 @router.get("/{device_id}", response_model=DeviceOut)
 def get_device(device_id: int, db: Session = Depends(get_db), user=Depends(AuthService.require_module("devices"))):
     device = db.query(Device).filter(Device.id == device_id).first()

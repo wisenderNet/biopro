@@ -35,6 +35,27 @@ def blocked_name(first_name: str, last_name: str) -> str:
     return sanitize_device_text(f"{BLOCK_PREFIX}{first_name} {last_name}", 40)
 
 
+BIOMETRIC_TABLES = ("pers_biotemplate", "pers_biophoto")
+
+
+def block_commands(pin: str, name: str) -> list:
+    """Órdenes de baja segura para el equipo (canal BioAccess), en orden.
+
+    El SenseFace no siempre acepta borrar solo las plantillas, por eso el paso que garantiza el
+    borrado es eliminar el usuario (se van todas sus huellas, rostros y foto) y volver a crearlo
+    vacío como "BAJA - ...", con el mismo PIN, sin privilegio, tarjeta ni clave.
+    """
+    return [
+        f"DATA DELETE biodata Pin={pin}\r\n",
+        f"DATA DELETE templatev10 Pin={pin}\r\n",
+        f"DATA DELETE biophoto PIN={pin}\r\n",
+        f"DATA DELETE userpic Pin={pin}\r\n",
+        f"DATA DELETE user Pin={pin}\r\n",
+        (f"DATA UPDATE user CardNo=\tPin={pin}\tPassword=\tGroup=0\tStartTime=0"
+         f"\tEndTime=0\tName={name}\tPrivilege=0\r\n"),
+    ]
+
+
 def _json_safe(value):
     import base64
     from decimal import Decimal
@@ -329,10 +350,13 @@ class TwoWaySyncService:
 
         if command_channel() == "local":
             texts = [
-                ("BLOCK_USER", f"DATA UPDATE USERINFO PIN={safe_pin}\tName={name}\tPri=0\tPasswd=\tCard=\tGrp=1\tTZ=0"),
                 ("DELETE_FP", f"DATA DELETE FINGERTMP PIN={safe_pin}"),
                 ("DELETE_BIODATA", f"DATA DELETE BIODATA Pin={safe_pin}"),
                 ("DELETE_PHOTO", f"DATA DELETE BIOPHOTO PIN={safe_pin}"),
+                # Borrar el usuario elimina con certeza todas sus huellas y rostros en el equipo;
+                # enseguida se vuelve a crear vacío para que el PIN siga ocupado.
+                ("DELETE_USER", f"DATA DELETE USERINFO PIN={safe_pin}"),
+                ("BLOCK_USER", f"DATA UPDATE USERINFO PIN={safe_pin}\tName={name}\tPri=0\tPasswd=\tCard=\tGrp=1\tTZ=0"),
             ]
             for ctype, text_ in texts:
                 db.add(DeviceCommand(device_id=device.id if device else None, serial_number=sn,
@@ -346,42 +370,44 @@ class TwoWaySyncService:
         try:
             conn = get_bioaccess_db_conn()
             cur = conn.cursor()
-            rows, cols = [], []
-            try:
-                cur.execute("SAVEPOINT tpl_backup;")
-                cur.execute("SELECT * FROM pers_biotemplate WHERE person_pin = %s;", (safe_pin,))
-                cols = [d[0] for d in (cur.description or [])]
-                rows = cur.fetchall() or []
-                cur.execute("RELEASE SAVEPOINT tpl_backup;")
-            except Exception as e:
-                cur.execute("ROLLBACK TO SAVEPOINT tpl_backup;")
-                logger.warning(f"No se pudieron leer las plantillas del PIN {safe_pin}: {e}")
-                rows = []
-            for row in rows:
-                data = {c: _json_safe(v) for c, v in zip(cols, row)}
-                b = BiometricTemplateBackup(employee_id=employee.id, biometric_pin=safe_pin,
-                                            row_data=json.dumps(data, ensure_ascii=False))
-                db.add(b)
-                added.append(b)
-            if rows:
-                cur.execute("DELETE FROM pers_biotemplate WHERE person_pin = %s;", (safe_pin,))
+            # Copia y borrado en BioAccess de plantillas (huella/rostro/palma) y fotos de rostro, para que
+            # BioAccess no se las vuelva a enviar al equipo en su propia sincronización.
+            saved = 0
+            for table in BIOMETRIC_TABLES:
+                try:
+                    cur.execute("SAVEPOINT tpl_backup;")
+                    cur.execute(f"SELECT * FROM {table} WHERE person_pin = %s;", (safe_pin,))
+                    cols = [d[0] for d in (cur.description or [])]
+                    rows = cur.fetchall() or []
+                    if rows:
+                        cur.execute(f"DELETE FROM {table} WHERE person_pin = %s;", (safe_pin,))
+                    cur.execute("RELEASE SAVEPOINT tpl_backup;")
+                except Exception as e:
+                    cur.execute("ROLLBACK TO SAVEPOINT tpl_backup;")
+                    logger.warning(f"No se pudo leer {table} del PIN {safe_pin}: {e}")
+                    continue
+                for row in rows:
+                    data = {c: _json_safe(v) for c, v in zip(cols, row)}
+                    b = BiometricTemplateBackup(employee_id=employee.id, biometric_pin=safe_pin, source_table=table,
+                                                row_data=json.dumps(data, ensure_ascii=False))
+                    db.add(b)
+                    added.append(b)
+                saved += len(rows)
 
             first = sanitize_device_text(f"{BLOCK_PREFIX}{employee.first_name}", 50)
             # status 0: BioAccess mantiene al usuario en el equipo; el PIN queda ocupado
             cur.execute("UPDATE pers_person SET name = %s, status = 0, update_time = NOW() WHERE pin = %s;",
                         (first, safe_pin))
             queue: list = []
-            cls._bio_send(cur, sn, (f"DATA UPDATE user CardNo=\tPin={safe_pin}\tPassword=\tGroup=0\tStartTime=0"
-                                    f"\tEndTime=0\tName={name}\tPrivilege=0\r\n"), queue)
-            for content in (f"DATA DELETE biodata Pin={safe_pin}\r\n",
-                            f"DATA DELETE templatev10 Pin={safe_pin}\r\n",
-                            f"DATA DELETE biophoto PIN={safe_pin}\r\n"):
+            for content in block_commands(safe_pin, name):
                 cls._bio_send(cur, sn, content, queue)
             conn.commit()
+            employee.has_fingerprint = False
+            employee.has_face = False
             db.commit()
-            result.update(ok=True, templates_saved=len(rows))
+            result.update(ok=True, templates_saved=saved)
             result["error"] = cls._flush_redis(sn, queue, safe_pin, first)
-            logger.info(f"Baja segura enviada para PIN {safe_pin}: {len(rows)} plantillas guardadas")
+            logger.info(f"Baja segura enviada para PIN {safe_pin}: {saved} plantillas/fotos guardadas")
         except Exception as e:
             for b in added:  # no tocar los demás cambios pendientes del llamador
                 try:
@@ -403,6 +429,42 @@ class TwoWaySyncService:
                     pass
         return result
 
+    @staticmethod
+    def device_command_results(pin: Optional[str] = None, limit: int = 30) -> Dict[str, Any]:
+        """Últimas órdenes enviadas al equipo por BioAccess y lo que respondió (0 = correcto)."""
+        conn = None
+        try:
+            conn = get_bioaccess_db_conn()
+            cur = conn.cursor()
+            if pin:
+                safe_pin = sanitize_pin(pin)
+                cur.execute("""
+                    SELECT cmd_id, sn, content, commit_time, return_time, return_value FROM adms_devcmd
+                    WHERE content ~* %s ORDER BY cmd_id DESC LIMIT %s;
+                """, (f"pin={re.escape(safe_pin)}([^0-9A-Za-z_-]|$)", limit))
+            else:
+                cur.execute("""
+                    SELECT cmd_id, sn, content, commit_time, return_time, return_value FROM adms_devcmd
+                    ORDER BY cmd_id DESC LIMIT %s;
+                """, (limit,))
+            items = []
+            for cmd_id, sn, content, commit_time, return_time, return_value in cur.fetchall():
+                rv = None if return_value is None else str(return_value).strip()
+                status = "pendiente" if rv in (None, "") else ("correcto" if rv == "0" else "rechazado")
+                items.append({"cmd_id": cmd_id, "sn": sn, "content": (content or "").strip().replace("\t", "  "),
+                              "sent": commit_time.isoformat() if hasattr(commit_time, "isoformat") else commit_time,
+                              "answered": return_time.isoformat() if hasattr(return_time, "isoformat") else return_time,
+                              "return_value": rv, "status": status})
+            return {"ok": True, "items": items}
+        except Exception as e:
+            return {"ok": False, "items": [], "error": f"No se pudo leer BioAccess: {e}"}
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
     @classmethod
     def queue_employee_unblock(cls, db: Session, employee: Employee, device_id: Optional[int] = None) -> Dict[str, Any]:
         """Reactivación: devuelve las plantillas guardadas a BioAccess y al equipo, y restaura el nombre."""
@@ -423,16 +485,17 @@ class TwoWaySyncService:
                 for b in backups:
                     data = json.loads(b.row_data)
                     cols = list(data.keys())
+                    table = b.source_table if b.source_table in BIOMETRIC_TABLES else "pers_biotemplate"
                     try:
                         cur.execute("SAVEPOINT tpl_restore;")
                         cur.execute(
-                            f"INSERT INTO pers_biotemplate ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
+                            f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
                             "ON CONFLICT DO NOTHING;", [_json_restore(data[c]) for c in cols])
                         cur.execute("RELEASE SAVEPOINT tpl_restore;")
                     except Exception as e:
                         cur.execute("ROLLBACK TO SAVEPOINT tpl_restore;")
                         logger.warning(f"No se pudo devolver una plantilla del PIN {safe_pin} a BioAccess: {e}")
-                    cmd = biodata_upload_command(safe_pin, data)
+                    cmd = biodata_upload_command(safe_pin, data) if table == "pers_biotemplate" else None
                     if cmd:
                         cls._bio_send(cur, sn, cmd, queue)
                         restored += 1

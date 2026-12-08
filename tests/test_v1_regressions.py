@@ -584,13 +584,13 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.8"
+    assert __version__ == "1.0.9"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.8"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.9"
     html = client.get("/").text
-    assert "v1.0.8" in html and 'id="app-version-badge"' in html
+    assert "v1.0.9" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.8"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.9"
 
 
 # ---------------------------------------------------------------------------
@@ -1015,14 +1015,17 @@ def test_v106_deactivate_keeps_user_on_device_without_biometrics(db, client):
         assert client.delete(f"/api/employees/{emp.id}", headers=auth(admin)).status_code == 200
     db.expire_all()
     cmds = bio.commands()
-    assert not any("DATA DELETE user" in c for c in cmds)          # el usuario NO se borra del equipo
-    assert any("Pin=72" in c and "Name=BAJA - RONDALD OJEDA" in c and "Privilege=0" in c for c in cmds)
+    # Se borra el usuario (con todas sus huellas y rostros) y se vuelve a crear vacío con el mismo PIN
     assert "DATA DELETE biodata Pin=72\r\n" in cmds
+    i_del = cmds.index("DATA DELETE user Pin=72\r\n")
+    assert cmds[-1].startswith("DATA UPDATE user") and i_del == len(cmds) - 2
+    assert "Pin=72\t" in cmds[-1] and "Name=BAJA - RONDALD OJEDA" in cmds[-1] and "Privilege=0" in cmds[-1]
     assert bio.templates == []                                      # BioAccess no puede devolverle la huella
     upd = [p for s, p in bio.executed if s.startswith("UPDATE pers_person SET name")][0]
     assert upd == ("BAJA - RONDALD", "72")                          # sigue activo en BioAccess: PIN ocupado
     e = db.get(Employee, emp.id)
     assert e.is_active is False and e.deactivated_at is not None and e.device_blocked is True
+    assert e.has_fingerprint is False and e.has_face is False
     from app.models.biometric_backup import BiometricTemplateBackup
     assert db.query(BiometricTemplateBackup).filter_by(employee_id=emp.id).count() == 2
 
@@ -1250,3 +1253,29 @@ def test_v107_transfer_pin_to_new_person_and_to_existing_employee(db, client):
         BiometricImportService.sync_from_biometric(db)
     assert db.query(Employee).filter_by(biometric_pin="46").count() == 1
     assert db.query(Employee).filter_by(biometric_pin="46").one().is_active is False
+
+
+
+def test_v109_device_command_results_report_status(db, client):
+    admin = make_user(db)
+
+    class Cur:
+        def execute(self, sql, params=None):
+            self.params = params
+        def fetchall(self):
+            return [(10, "SN1", "DATA DELETE user Pin=46\r\n", datetime(2026, 12, 8, 12), datetime(2026, 12, 8, 12, 0, 5), "0"),
+                    (9, "SN1", "DATA DELETE biodata Pin=46\r\n", datetime(2026, 12, 8, 12), datetime(2026, 12, 8, 12, 0, 5), "-1002"),
+                    (8, "SN1", "DATA UPDATE user Pin=46\tName=BAJA\r\n", datetime(2026, 12, 8, 12), None, None)]
+        def close(self):
+            pass
+
+    class Conn:
+        def cursor(self):
+            return Cur()
+        def close(self):
+            pass
+
+    with patch("app.services.two_way_sync.get_bioaccess_db_conn", return_value=Conn()):
+        res = client.get("/api/devices/bioaccess-commands?pin=46", headers=auth(admin))
+    assert res.status_code == 200
+    assert [i["status"] for i in res.json()["items"]] == ["correcto", "rechazado", "pendiente"]
