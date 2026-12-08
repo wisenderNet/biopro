@@ -189,7 +189,11 @@ class FileImporterService:
                         if position: emp.position = position[:100]
                         if email: emp.email = email[:100]
                         if phone: emp.phone = phone[:50]
-                        emp.is_active = True
+                        if emp.is_active or emp.deactivated_at is None:
+                            emp.is_active = True
+                        else:
+                            errors.append(f"Fila {total}: {emp.full_name} (PIN {emp.biometric_pin}) está dado de baja; "
+                                          "se actualizaron sus datos pero no se reactivó. Reactívelo desde Empleados.")
                         db.flush()
                         updated += 1
                     else:

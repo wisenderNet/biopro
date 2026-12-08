@@ -712,6 +712,10 @@
             <p class="text-xs text-slate-500">Administra el personal, sus credenciales biométricas y turnos de trabajo asignados.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openBajaReview()" class="relative bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow-sm" title="Empleados de baja cuyo PIN volvió a marcar o que el biométrico reactivó">
+              <i class="fa-solid fa-user-shield"></i> Revisión de Bajas
+              <span id="baja-review-badge" class="hidden absolute -top-2 -right-2 bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">0</span>
+            </button>
             <button id="btn-sync-two-way" onclick="syncTwoWay()" class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-2 transition shadow" title="Envía empleados editados hacia el biométrico y descarga altas hechas en el equipo">
               <i class="fa-solid fa-arrows-split-up-and-left"></i> Sincronizar Doble Vía
             </button>
@@ -2270,6 +2274,20 @@
           <button type="submit" class="px-4 py-2 bg-zkblue-600 hover:bg-zkblue-500 text-white font-semibold rounded-lg shadow transition">Confirmar Cambio</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REVISIÓN DE BAJAS Y PIN REUTILIZADOS (v1.0.6) -->
+  <div id="baja-review-modal" role="dialog" aria-modal="true" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center shrink-0">
+        <div>
+          <h4 class="font-bold text-sm flex items-center gap-2"><i class="fa-solid fa-user-shield text-rose-400"></i> Revisión de Bajas y PIN Reutilizados</h4>
+          <p class="text-[11px] text-slate-400">Empleados dados de baja cuyo PIN volvió a marcar en el biométrico</p>
+        </div>
+        <button onclick="closeModal('baja-review-modal')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-base"></i></button>
+      </div>
+      <div id="baja-review-body" class="p-6 space-y-6 text-xs overflow-y-auto flex-1"></div>
     </div>
   </div>
 

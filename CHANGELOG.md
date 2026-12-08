@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.6] — 2026-12-08
+
+### Cambiado — baja segura en el biométrico
+- Al **desactivar** un empleado ya no se borra del biométrico: se queda con su mismo PIN, con el nombre "BAJA - …", sin privilegio, tarjeta ni clave, y se le **borran huellas, rostro y foto** del equipo y de BioAccess. Así no puede marcar y el equipo **no le ofrece ese PIN a otra persona** (casos PIN 72 y PIN 8).
+- Las plantillas borradas se guardan en el sistema. Al **reactivarlo** se le devuelven al equipo y vuelve a marcar sin registrarse de nuevo.
+- La sincronización con BioAccess y la importación de Excel **ya no reactivan** a un empleado dado de baja en BioControl ni le cambian el nombre.
+- Una marcación pertenece al empleado al que está vinculada; el PIN solo decide si la marcación aún no tiene empleado.
+
+### Nuevo — Empleados > Revisión de Bajas
+- **Reactivados por el biométrico:** empleados dados de baja que aparecen activos sin que nadie los reactivara. Se pueden volver a dar de baja con su fecha original, solo en el sistema o también en el equipo.
+- **PIN reutilizado:** empleados de baja cuyo PIN volvió a marcar. Esas marcaciones quedan retenidas (no cuentan para nadie) hasta pasarlas al empleado que marcó de verdad; sus horas se recalculan al instante.
+- **Bajas sin aplicar en el equipo:** empleados dados de baja antes de esta versión, cuyo PIN quedó libre en el biométrico. Se les puede aplicar la baja segura en lote.
+- El botón muestra cuántas alertas hay y el panel principal devuelve el conteo (`baja_alerts`).
+- Migración: los empleados ya inactivos toman su fecha de baja de la auditoría.
+
 ## [1.0.5] — 2026-12-07
 
 ### Cambiado

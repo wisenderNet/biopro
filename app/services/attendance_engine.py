@@ -95,14 +95,14 @@ class CalcContext:
             AttendanceRaw.timestamp >= self.p_start,
             AttendanceRaw.timestamp <= self.p_end
         ).order_by(AttendanceRaw.timestamp.asc(), AttendanceRaw.id.asc()).all():
-            # Misma regla que la consulta directa: employee_id del empleado o su PIN
-            owners = set()
-            if p.employee_id in self.emp_ids:
-                owners.add(p.employee_id)
-            if p.user_pin in pin_to_emp:
-                owners.add(pin_to_emp[p.user_pin])
-            for o in owners:
-                self.punches[o].append(p)
+            # Misma regla que la consulta directa: la marcación es del empleado al que está vinculada;
+            # el PIN solo decide cuando la marcación aún no tiene empleado (p. ej. llegó antes del alta).
+            if p.employee_id is not None:
+                owner = p.employee_id if p.employee_id in self.emp_ids else None
+            else:
+                owner = pin_to_emp.get(p.user_pin)
+            if owner is not None:
+                self.punches[owner].append(p)
 
         for l in db.query(Leave).filter(
             Leave.employee_id.in_(emp_ids), Leave.status == "approved",
@@ -240,7 +240,8 @@ class AttendanceCalculationEngine:
         if c is not None and c.covers_punches(employee.id, start, end):
             return [p for p in c.punches.get(employee.id, []) if start <= p.timestamp <= end]
         return db.query(AttendanceRaw).filter(
-            or_(AttendanceRaw.employee_id == employee.id, AttendanceRaw.user_pin == employee.biometric_pin),
+            or_(AttendanceRaw.employee_id == employee.id,
+                and_(AttendanceRaw.employee_id.is_(None), AttendanceRaw.user_pin == employee.biometric_pin)),
             AttendanceRaw.timestamp >= start,
             AttendanceRaw.timestamp <= end
         ).order_by(AttendanceRaw.timestamp.asc(), AttendanceRaw.id.asc()).all()
@@ -910,7 +911,7 @@ class AttendanceCalculationEngine:
         ).all()
         punches_by_emp: Dict[int, List[datetime]] = {}
         for emp_id, pin, ts in raw_q:
-            owner = emp_id if emp_id in emp_rows else pins.get(pin)
+            owner = (emp_id if emp_id in emp_rows else None) if emp_id is not None else pins.get(pin)
             if owner is not None:
                 punches_by_emp.setdefault(owner, []).append(ts)
 

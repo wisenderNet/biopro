@@ -22,6 +22,11 @@ class Employee(Base):
     photo_url = Column(String(255), nullable=True)
     has_fingerprint = Column(Boolean, default=False, nullable=False)
     has_face = Column(Boolean, default=False, nullable=False)
+    # Fecha y hora local (Ecuador) en que se dio de baja en BioControl. Las marcaciones posteriores
+    # de su PIN se retienen para revisión y la sincronización con el biométrico no lo reactiva.
+    deactivated_at = Column(DateTime, nullable=True)
+    # True cuando la baja segura ya se aplicó en el equipo (usuario sin huellas, PIN ocupado)
+    device_blocked = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -28,6 +28,57 @@ from app.services.biometric_import_service import BiometricImportService
 logger = logging.getLogger(__name__)
 
 ADMS_CMD_LOCK_KEY = 724001  # pg_advisory_xact_lock para numerar comandos sin colisiones
+BLOCK_PREFIX = "BAJA - "    # marca en el nombre del usuario del equipo cuando el empleado está dado de baja
+
+
+def blocked_name(first_name: str, last_name: str) -> str:
+    return sanitize_device_text(f"{BLOCK_PREFIX}{first_name} {last_name}", 40)
+
+
+def _json_safe(value):
+    import base64
+    from decimal import Decimal
+    if isinstance(value, datetime):
+        return {"__dt__": value.isoformat()}
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return {"__b64__": base64.b64encode(bytes(value)).decode()}
+    if isinstance(value, Decimal):
+        return str(value)
+    if hasattr(value, "isoformat"):
+        return {"__dt__": value.isoformat()}
+    return value
+
+
+def _json_restore(value):
+    import base64
+    if isinstance(value, dict) and "__dt__" in value:
+        return value["__dt__"]
+    if isinstance(value, dict) and "__b64__" in value:
+        return psycopg2.Binary(base64.b64decode(value["__b64__"]))
+    return value
+
+
+def _first(row: Dict[str, Any], *names, default=""):
+    for n in names:
+        if n in row and row[n] not in (None, ""):
+            return row[n]
+    return default
+
+
+def biodata_upload_command(pin: str, row: Dict[str, Any]) -> Optional[str]:
+    """Comando PUSH para devolver al equipo una plantilla guardada en BioAccess (pers_biotemplate)."""
+    tmp = _first(row, "template", "tmp", "template_data")
+    if isinstance(tmp, dict):
+        tmp = None
+    if not tmp:
+        return None
+    tmp = re.sub(r"\s+", "", str(tmp))
+    return (f"DATA UPDATE biodata Pin={pin}\tNo={_first(row, 'template_no', 'finger_id', default=0)}"
+            f"\tIndex={_first(row, 'template_no_index', 'template_index', default=0)}"
+            f"\tValid={_first(row, 'valid_type', 'valid', default=1)}\tDuress={_first(row, 'duress', default=0)}"
+            f"\tType={_first(row, 'bio_type', default=1)}\tMajorVer={_first(row, 'major_ver', 'version', default=0)}"
+            f"\tMinorVer={_first(row, 'minor_ver', default=0)}\tFormat={_first(row, 'format', default=0)}"
+            f"\tTmp={tmp}\r\n")
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -225,6 +276,192 @@ class TwoWaySyncService:
                     pass
         return result
 
+
+    # ------------------------------------------------------------------
+    # Baja segura: el usuario y su PIN se quedan en el equipo, sin huellas ni rostro
+    # ------------------------------------------------------------------
+    @classmethod
+    def _bio_send(cls, cur, sn: str, content: str, queue: list) -> int:
+        next_cmd_id = cls._next_cmd_id(cur)
+        now = datetime.now()
+        cur.execute("""
+            INSERT INTO adms_devcmd (id, cmd_id, sn, content, commit_time, create_time, app_name, is_imme, op_version)
+            VALUES (%s, %s, %s, %s, %s, %s, 'acc', false, 1);
+        """, (uuid.uuid4().hex, next_cmd_id, sn, content, now, now))
+        queue.append(f"C:{next_cmd_id}:{content}")
+        return next_cmd_id
+
+    @staticmethod
+    def _flush_redis(sn: str, queue: list, pin: str, person_name: Optional[str] = None) -> Optional[str]:
+        try:
+            r = get_bioaccess_redis_client()
+            if person_name is not None:
+                cache_person = r.get(f"pers:person:{pin}")
+                if cache_person:
+                    try:
+                        p_data = json.loads(cache_person)
+                        p_data["name"] = person_name
+                        r.set(f"pers:person:{pin}", json.dumps(p_data, separators=(',', ':')))
+                    except Exception:
+                        pass
+            for item in queue:
+                r.rpush(f"ADMS_COMMON_CMD:{sn}", item)
+            return None
+        except Exception as re_err:
+            logger.warning(f"Aviso actualizando Redis BioAccess para PIN {pin}: {re_err}")
+            return f"Comandos registrados en BioAccess pero no en Redis: {re_err}"
+
+    @classmethod
+    def queue_employee_block(cls, db: Session, employee: Employee, device_id: Optional[int] = None) -> Dict[str, Any]:
+        """
+        Baja segura: deja al usuario en el equipo con su PIN (para que el equipo no lo reasigne a otra
+        persona), le cambia el nombre a "BAJA - ...", le quita privilegio, tarjeta y clave, y borra sus
+        huellas, rostro y foto del equipo y de BioAccess. Las plantillas se guardan para reactivarlo.
+        """
+        from app.models.biometric_backup import BiometricTemplateBackup
+        device = cls._target_device(db, device_id)
+        sn = sanitize_device_text(device.serial_number if (device and device.serial_number) else settings.DEFAULT_DEVICE_SN, 64)
+        try:
+            safe_pin = sanitize_pin(employee.biometric_pin)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        name = blocked_name(employee.first_name, employee.last_name)
+
+        if command_channel() == "local":
+            texts = [
+                ("BLOCK_USER", f"DATA UPDATE USERINFO PIN={safe_pin}\tName={name}\tPri=0\tPasswd=\tCard=\tGrp=1\tTZ=0"),
+                ("DELETE_FP", f"DATA DELETE FINGERTMP PIN={safe_pin}"),
+                ("DELETE_BIODATA", f"DATA DELETE BIODATA Pin={safe_pin}"),
+                ("DELETE_PHOTO", f"DATA DELETE BIOPHOTO PIN={safe_pin}"),
+            ]
+            for ctype, text_ in texts:
+                db.add(DeviceCommand(device_id=device.id if device else None, serial_number=sn,
+                                     command_type=ctype, command_text=text_, status="pending"))
+            db.commit()
+            return {"ok": True, "channel": "local", "templates_saved": 0, "error": None}
+
+        conn = None
+        added: list = []
+        result = {"ok": False, "channel": "bioaccess", "templates_saved": 0, "error": None}
+        try:
+            conn = get_bioaccess_db_conn()
+            cur = conn.cursor()
+            rows, cols = [], []
+            try:
+                cur.execute("SAVEPOINT tpl_backup;")
+                cur.execute("SELECT * FROM pers_biotemplate WHERE person_pin = %s;", (safe_pin,))
+                cols = [d[0] for d in (cur.description or [])]
+                rows = cur.fetchall() or []
+                cur.execute("RELEASE SAVEPOINT tpl_backup;")
+            except Exception as e:
+                cur.execute("ROLLBACK TO SAVEPOINT tpl_backup;")
+                logger.warning(f"No se pudieron leer las plantillas del PIN {safe_pin}: {e}")
+                rows = []
+            for row in rows:
+                data = {c: _json_safe(v) for c, v in zip(cols, row)}
+                b = BiometricTemplateBackup(employee_id=employee.id, biometric_pin=safe_pin,
+                                            row_data=json.dumps(data, ensure_ascii=False))
+                db.add(b)
+                added.append(b)
+            if rows:
+                cur.execute("DELETE FROM pers_biotemplate WHERE person_pin = %s;", (safe_pin,))
+
+            first = sanitize_device_text(f"{BLOCK_PREFIX}{employee.first_name}", 50)
+            # status 0: BioAccess mantiene al usuario en el equipo; el PIN queda ocupado
+            cur.execute("UPDATE pers_person SET name = %s, status = 0, update_time = NOW() WHERE pin = %s;",
+                        (first, safe_pin))
+            queue: list = []
+            cls._bio_send(cur, sn, (f"DATA UPDATE user CardNo=\tPin={safe_pin}\tPassword=\tGroup=0\tStartTime=0"
+                                    f"\tEndTime=0\tName={name}\tPrivilege=0\r\n"), queue)
+            for content in (f"DATA DELETE biodata Pin={safe_pin}\r\n",
+                            f"DATA DELETE templatev10 Pin={safe_pin}\r\n",
+                            f"DATA DELETE biophoto PIN={safe_pin}\r\n"):
+                cls._bio_send(cur, sn, content, queue)
+            conn.commit()
+            db.commit()
+            result.update(ok=True, templates_saved=len(rows))
+            result["error"] = cls._flush_redis(sn, queue, safe_pin, first)
+            logger.info(f"Baja segura enviada para PIN {safe_pin}: {len(rows)} plantillas guardadas")
+        except Exception as e:
+            for b in added:  # no tocar los demás cambios pendientes del llamador
+                try:
+                    db.expunge(b)
+                except Exception:
+                    pass
+            result["error"] = f"No se pudo aplicar la baja en BioAccess: {e}"
+            logger.error(result["error"])
+            if conn:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        return result
+
+    @classmethod
+    def queue_employee_unblock(cls, db: Session, employee: Employee, device_id: Optional[int] = None) -> Dict[str, Any]:
+        """Reactivación: devuelve las plantillas guardadas a BioAccess y al equipo, y restaura el nombre."""
+        from app.models.biometric_backup import BiometricTemplateBackup
+        backups = db.query(BiometricTemplateBackup).filter(
+            BiometricTemplateBackup.employee_id == employee.id).order_by(BiometricTemplateBackup.id.asc()).all()
+        restored = 0
+        error = None
+        if command_channel() != "local" and backups:
+            device = cls._target_device(db, device_id)
+            sn = sanitize_device_text(device.serial_number if (device and device.serial_number) else settings.DEFAULT_DEVICE_SN, 64)
+            safe_pin = sanitize_pin(employee.biometric_pin)
+            conn = None
+            try:
+                conn = get_bioaccess_db_conn()
+                cur = conn.cursor()
+                queue: list = []
+                for b in backups:
+                    data = json.loads(b.row_data)
+                    cols = list(data.keys())
+                    try:
+                        cur.execute("SAVEPOINT tpl_restore;")
+                        cur.execute(
+                            f"INSERT INTO pers_biotemplate ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
+                            "ON CONFLICT DO NOTHING;", [_json_restore(data[c]) for c in cols])
+                        cur.execute("RELEASE SAVEPOINT tpl_restore;")
+                    except Exception as e:
+                        cur.execute("ROLLBACK TO SAVEPOINT tpl_restore;")
+                        logger.warning(f"No se pudo devolver una plantilla del PIN {safe_pin} a BioAccess: {e}")
+                    cmd = biodata_upload_command(safe_pin, data)
+                    if cmd:
+                        cls._bio_send(cur, sn, cmd, queue)
+                        restored += 1
+                conn.commit()
+                error = cls._flush_redis(sn, queue, safe_pin)
+                for b in backups:
+                    db.delete(b)
+                db.commit()
+            except Exception as e:
+                error = f"No se pudieron devolver las huellas al equipo: {e}"
+                logger.error(error)
+                if conn:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+            finally:
+                if conn:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+        res = cls.queue_employee_update(db, employee, device_id)
+        res["templates_restored"] = restored
+        res["needs_enrollment"] = restored == 0
+        if error:
+            res["error"] = error if not res.get("error") else f"{res['error']} | {error}"
+        return res
+
     @staticmethod
     def _target_device(db: Session, device_id: Optional[int] = None) -> Optional[Device]:
         if device_id:
@@ -236,7 +473,7 @@ class TwoWaySyncService:
     def queue_employee_update(cls, db: Session, employee: Employee, device_id: Optional[int] = None) -> Dict[str, Any]:
         """Envía al equipo los datos del empleado por el canal configurado. Un inactivo se da de baja."""
         if not employee.is_active:
-            return cls.queue_employee_delete(db, employee.biometric_pin, device_id)
+            return cls.queue_employee_block(db, employee, device_id)
 
         device = cls._target_device(db, device_id)
         sn = device.serial_number if (device and device.serial_number) else settings.DEFAULT_DEVICE_SN

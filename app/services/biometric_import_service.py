@@ -156,6 +156,13 @@ class BiometricImportService:
                         db.flush()
                         existing[pin_str] = emp
                         created += 1
+                    elif not emp.is_active and emp.deactivated_at is not None:
+                        # Dado de baja en BioControl: BioAccess no lo reactiva ni le cambia el nombre
+                        # ("BAJA - ..."). Si el equipo le reasignó el PIN a otra persona, sus marcaciones
+                        # quedan retenidas para revisión (Empleados > Revisión de bajas).
+                        emp.has_fingerprint = bio["has_fingerprint"]
+                        emp.has_face = bio["has_face"]
+                        db.flush()
                     else:
                         # No sobrescribir ediciones locales más recientes hechas en BioControl
                         bio_is_newer = emp.updated_at is None or (

@@ -54,6 +54,8 @@ class EmployeeOut(EmployeeBase):
     biometric_pin: str
     full_name: str
     created_at: datetime
+    deactivated_at: Optional[datetime] = None
+    device_blocked: bool = False
     department: Optional[DepartmentOut] = None
     assigned_shifts: list[EmployeeShiftSummary] = []
 

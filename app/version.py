@@ -10,5 +10,5 @@ except OSError:
     __version__ = "1.0.0"
 
 # Fecha de publicación de la versión y commit (este último lo inyecta el build de Docker)
-RELEASE_DATE = "2026-12-07"
+RELEASE_DATE = "2026-12-08"
 GIT_COMMIT = os.getenv("APP_GIT_COMMIT", "")

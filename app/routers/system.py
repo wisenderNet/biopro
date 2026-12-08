@@ -26,6 +26,11 @@ def get_version():
     from app.version import __version__, RELEASE_DATE, GIT_COMMIT
     return {"version": __version__, "release_date": RELEASE_DATE, "commit": GIT_COMMIT[:12] or None}
 
+def _baja_alerts(db) -> int:
+    from app.services.baja_review import count_alerts
+    return count_alerts(db)
+
+
 @router.get("/stats")
 def get_dashboard_stats(db: Session = Depends(get_db), user=Depends(AuthService.require_module("dashboard"))):
     """Métricas en tiempo real basadas exclusivamente en datos reales de la base de datos."""
@@ -72,6 +77,7 @@ def get_dashboard_stats(db: Session = Depends(get_db), user=Depends(AuthService.
         "total_devices": total_devices,
         "online_devices": online_devices,
         "pending_incidents": pending_incidents,
+        "baja_alerts": _baja_alerts(db),
         "last_sync": last_sync,
         "primary_device": device_info,
         "app_version": __version__

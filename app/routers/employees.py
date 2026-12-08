@@ -85,6 +85,148 @@ def get_next_available_credentials(db: Session = Depends(get_db), user=Depends(A
     """Devuelve el siguiente PIN biométrico libre y el código de empleado consecutivo para creación."""
     return calculate_next_credentials(db)
 
+
+# =========================================================================
+# v1.0.6: REVISIÓN DE BAJAS Y PIN REUTILIZADOS EN EL BIOMÉTRICO
+# =========================================================================
+class ReassignPunchesRequest(BaseModel):
+    target_employee_id: int
+    punch_ids: Optional[List[int]] = None   # por defecto: todas las posteriores a la baja
+
+
+class ReviewDeactivateRequest(BaseModel):
+    apply_on_device: bool = True
+
+
+class ApplyBlockRequest(BaseModel):
+    employee_ids: List[int]
+
+
+@router.get("/baja-review")
+def get_baja_review(db: Session = Depends(get_db), user=Depends(AuthService.require_module("employees"))):
+    """Empleados de baja con marcaciones posteriores, reactivados por el biométrico y bajas sin aplicar en el equipo."""
+    from app.services.baja_review import build_review
+    return build_review(db)
+
+
+@router.get("/baja-review/{employee_id}/punches")
+def get_baja_review_punches(employee_id: int, db: Session = Depends(get_db),
+                            user=Depends(AuthService.require_module("employees"))):
+    from datetime import datetime as _dt
+    from app.services.baja_review import punches_after, last_status_actions, AUDIT_UTC_OFFSET
+    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Empleado no encontrado")
+    since = emp.deactivated_at
+    if emp.is_active:
+        last = last_status_actions(db).get(emp.id)
+        since = (last[1] - AUDIT_UTC_OFFSET) if last and last[0] == "DEACTIVATE" else None
+    if since is None:
+        raise HTTPException(status_code=400, detail="El empleado no tiene una baja registrada.")
+    return {
+        "employee_id": emp.id, "since": since.isoformat(),
+        "punches": [{"id": p.id, "timestamp": p.timestamp.isoformat(), "verify_type": p.verify_type,
+                     "source": p.source} for p in punches_after(db, emp, since)]
+    }
+
+
+@router.post("/baja-review/{employee_id}/reassign")
+def reassign_retained_punches(employee_id: int, data: ReassignPunchesRequest, db: Session = Depends(get_db),
+                              user=Depends(AuthService.require_module_write("employees"))):
+    """Pasa las marcaciones hechas después de la baja (PIN reutilizado) al empleado que realmente marcó."""
+    from app.models.attendance_raw import AttendanceRaw
+    from app.services.baja_review import punches_after
+    from app.services.attendance_engine import AttendanceCalculationEngine
+    src = db.query(Employee).filter(Employee.id == employee_id).first()
+    tgt = db.query(Employee).filter(Employee.id == data.target_employee_id).first()
+    if not src or not tgt:
+        raise HTTPException(status_code=404, detail="Empleado no encontrado")
+    if src.id == tgt.id:
+        raise HTTPException(status_code=400, detail="Elija un empleado distinto.")
+    if src.is_active or not src.deactivated_at:
+        raise HTTPException(status_code=400, detail="Primero dé de baja al empleado; luego pase sus marcaciones posteriores.")
+    if not tgt.is_active:
+        raise HTTPException(status_code=400, detail=f"{tgt.full_name} está inactivo; reactívelo antes de pasarle marcaciones.")
+
+    candidates = {p.id: p for p in punches_after(db, src, src.deactivated_at)}
+    ids = data.punch_ids if data.punch_ids else list(candidates.keys())
+    invalid = [i for i in ids if i not in candidates]
+    if invalid:
+        raise HTTPException(status_code=400, detail="Solo se pueden pasar marcaciones posteriores a la baja.")
+    if not ids:
+        raise HTTPException(status_code=400, detail="No hay marcaciones para pasar.")
+    moved = [candidates[i] for i in ids]
+    for p in moved:
+        p.employee_id = tgt.id
+    d0 = min(p.timestamp for p in moved).date() - timedelta(days=1)
+    d1 = max(p.timestamp for p in moved).date() + timedelta(days=1)
+    db.add(AuditLog(
+        user_id=user.id, action="REASSIGN_PUNCHES", entity="employee", entity_id=str(tgt.id),
+        details=(f"{len(moved)} marcaciones del PIN {src.biometric_pin} ({src.full_name}, de baja) pasadas a "
+                 f"{tgt.full_name} (PIN {tgt.biometric_pin}), del {d0 + timedelta(days=1)} al {d1 - timedelta(days=1)}.")
+    ))
+    db.commit()
+    from app.utils import get_ecuador_now
+    today = get_ecuador_now().date()
+    try:
+        AttendanceCalculationEngine.calculate_range(db, d0, min(d1, today), employee_id=tgt.id)
+    except Exception as e:
+        logger.warning(f"Aviso al recalcular tras pasar marcaciones: {e}")
+    return {"moved": len(moved), "target": tgt.full_name, "from": str(d0 + timedelta(days=1)),
+            "to": str(d1 - timedelta(days=1))}
+
+
+@router.post("/baja-review/{employee_id}/deactivate")
+def deactivate_reactivated_employee(employee_id: int, data: ReviewDeactivateRequest, db: Session = Depends(get_db),
+                                    user=Depends(AuthService.require_module_write("employees"))):
+    """Vuelve a dar de baja a un empleado que el biométrico reactivó solo, con su fecha de baja original."""
+    from app.services.baja_review import last_status_actions, AUDIT_UTC_OFFSET
+    emp = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Empleado no encontrado")
+    last = last_status_actions(db).get(emp.id)
+    if not emp.is_active or not last or last[0] != "DEACTIVATE":
+        raise HTTPException(status_code=400, detail="El empleado no figura como reactivado por el biométrico.")
+    emp.is_active = False
+    emp.deactivated_at = (last[1] - AUDIT_UTC_OFFSET).replace(microsecond=0)
+    db.flush()
+    warning = _push_employee(db, emp) if data.apply_on_device else None
+    db.add(AuditLog(
+        user_id=user.id, action="DEACTIVATE", entity="employee", entity_id=str(emp.id),
+        details=(f"Baja restablecida (la había reactivado el biométrico): {emp.full_name} (PIN {emp.biometric_pin}), "
+                 f"baja desde {emp.deactivated_at}. "
+                 + ("Baja segura enviada al equipo." if data.apply_on_device else "Solo en el sistema; el equipo no se tocó.")
+                 + (f" Aviso biométrico: {warning}" if warning else ""))
+    ))
+    db.commit()
+    return {"message": f"{emp.full_name} quedó de baja desde {emp.deactivated_at:%Y-%m-%d %H:%M}.", "warning": warning}
+
+
+@router.post("/baja-review/apply-block")
+def apply_safe_block(data: ApplyBlockRequest, db: Session = Depends(get_db),
+                     user=Depends(AuthService.require_module_write("employees"))):
+    """Aplica la baja segura en el equipo a empleados inactivos (vuelve a ocupar su PIN, sin huellas ni rostro)."""
+    from app.services.baja_review import build_review
+    review = build_review(db)
+    retained = {r["id"] for r in review["retained"]}
+    done, skipped, errors = [], [], []
+    for emp in db.query(Employee).filter(Employee.id.in_(data.employee_ids)).all():
+        if emp.is_active or emp.id in retained:
+            skipped.append(f"{emp.full_name} (PIN {emp.biometric_pin})")
+            continue
+        warning = _push_employee(db, emp)
+        if warning:
+            errors.append(f"PIN {emp.biometric_pin}: {warning}")
+        else:
+            done.append(emp.biometric_pin)
+    db.add(AuditLog(
+        user_id=user.id, action="SAFE_BLOCK", entity="employee",
+        details=f"Baja segura aplicada en el equipo a {len(done)} empleados (PIN {', '.join(done) or '-'})."
+                + (f" Omitidos con marcaciones por revisar: {len(skipped)}." if skipped else "")
+    ))
+    db.commit()
+    return {"applied": len(done), "skipped": skipped, "errors": errors}
+
 @router.get("", response_model=List[EmployeeOut])
 def list_employees(
     department_id: Optional[int] = None,
@@ -153,11 +295,32 @@ def create_employee(data: EmployeeCreate, db: Session = Depends(get_db), user=De
     return emp
 
 
-def _push_employee(db: Session, emp: Employee) -> Optional[str]:
-    """Envía el empleado al biométrico. Devuelve un aviso si no se pudo (no bloquea la operación)."""
+def _set_active(emp: Employee, active: bool) -> bool:
+    """Cambia el estado del empleado y registra la fecha de baja. Devuelve True si fue una reactivación."""
+    from app.utils import get_ecuador_now
+    was_active = bool(emp.is_active)
+    emp.is_active = active
+    if not active and (was_active or emp.deactivated_at is None):
+        emp.deactivated_at = get_ecuador_now().replace(tzinfo=None, microsecond=0)
+    if active:
+        emp.deactivated_at = None
+    return active and not was_active
+
+
+def _push_employee(db: Session, emp: Employee, reactivated: bool = False) -> Optional[str]:
+    """Envía el empleado al biométrico. Devuelve un aviso si no se pudo (no bloquea la operación).
+
+    Un empleado inactivo se envía como baja segura (se queda en el equipo sin huellas ni rostro) y
+    al reactivarlo se le devuelven las plantillas guardadas.
+    """
     try:
         from app.services.two_way_sync import TwoWaySyncService
-        res = TwoWaySyncService.queue_employee_update(db, emp) or {}
+        if reactivated:
+            res = TwoWaySyncService.queue_employee_unblock(db, emp) or {}
+        else:
+            res = TwoWaySyncService.queue_employee_update(db, emp) or {}
+        if isinstance(res, dict) and res.get("ok", True):
+            emp.device_blocked = not emp.is_active
         if isinstance(res, dict) and not res.get("ok", True):
             return res.get("error") or "No se pudo enviar al biométrico"
         return None
@@ -196,12 +359,17 @@ def update_employee(employee_id: int, data: EmployeeUpdate, db: Session = Depend
         k in update_dict and update_dict[k] != getattr(emp, k)
         for k in ("generates_holiday_overtime", "is_active")
     )
+    reactivated = False
+    if "is_active" in update_dict:
+        new_active = bool(update_dict.pop("is_active"))
+        if new_active != bool(emp.is_active):
+            reactivated = _set_active(emp, new_active)
     for k, v in update_dict.items():
         setattr(emp, k, v.strip() if isinstance(v, str) else v)
 
     db.flush()
     db.refresh(emp)
-    sync_warning = _push_employee(db, emp)
+    sync_warning = _push_employee(db, emp, reactivated=reactivated)
 
     dept_label = emp.department.name if emp.department else "Sin asignar"
     db.add(AuditLog(
@@ -364,7 +532,7 @@ def delete_employee(employee_id: int, db: Session = Depends(get_db), user=Depend
     if not emp:
         raise HTTPException(status_code=404, detail="Empleado no encontrado")
 
-    emp.is_active = False # Baja lógica segura
+    _set_active(emp, False)  # baja lógica: se queda en el equipo sin huellas ni rostro
     db.flush()
     sync_warning = _push_employee(db, emp)
     if sync_warning:
@@ -375,7 +543,8 @@ def delete_employee(employee_id: int, db: Session = Depends(get_db), user=Depend
         action="DEACTIVATE",
         entity="employee",
         entity_id=str(emp.id),
-        details=f"Empleado desactivado: {emp.full_name}"
+        details=f"Empleado desactivado: {emp.full_name} (PIN: {emp.biometric_pin}). Se mantiene en el biométrico sin huellas ni rostro."
+                + (f" Aviso biométrico: {sync_warning}" if sync_warning else "")
     ))
     db.commit()
     return {"message": "Empleado desactivado exitosamente"}
@@ -387,9 +556,9 @@ def activate_employee(employee_id: int, db: Session = Depends(get_db), user=Depe
     if not emp:
         raise HTTPException(status_code=404, detail="Empleado no encontrado")
 
-    emp.is_active = True
+    reactivated = _set_active(emp, True)
     db.flush()
-    sync_warning = _push_employee(db, emp)
+    sync_warning = _push_employee(db, emp, reactivated=True if reactivated else False)
     if sync_warning:
         logger.warning(f"Aviso al encolar reactivación hacia biométrico: {sync_warning}")
 

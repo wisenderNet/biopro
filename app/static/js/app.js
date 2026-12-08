@@ -1682,6 +1682,7 @@ async function loadEmployees(keepPage = false) {
     const res = await fetchWithAuth("/api/employees");
     if (!res.ok) return;
     currentEmployees = await res.json();
+    refreshBajaBadge();
     populateEmployeeShiftFilter();
     filterEmployeesTable(keepPage ? prevPage : 1);
     populateEmployeeDropdowns();
@@ -2265,7 +2266,7 @@ async function toggleEmployeeHolidayOt(id, enable) {
 async function activateEmployee(id) {
   const emp = currentEmployees.find(x => x.id === id);
   const empName = emp ? `${emp.last_name}, ${emp.first_name}` : `Empleado #${id}`;
-  if (!confirm(`¿Deseas activar nuevamente al empleado ${empName}?`)) return;
+  if (!confirm(`¿Deseas activar nuevamente al empleado ${empName}?\n\nSe le devolverán al biométrico las huellas y el rostro guardados al darlo de baja.`)) return;
   try {
     const res = await fetchWithAuth(`/api/employees/${id}/activate`, { method: "POST" });
     if (res.ok) {
@@ -2284,7 +2285,7 @@ async function activateEmployee(id) {
 async function deactivateEmployee(id) {
   const emp = currentEmployees.find(x => x.id === id);
   const empName = emp ? `${emp.last_name}, ${emp.first_name}` : `Empleado #${id}`;
-  if (!confirm(`¿Deseas dar de baja a ${empName} en el sistema?`)) return;
+  if (!confirm(`¿Deseas dar de baja a ${empName}?\n\nSe quedará en el biométrico con su mismo PIN (como "BAJA - ..."), pero se le borrarán huellas, rostro, tarjeta y clave para que no pueda marcar. Así el equipo no le da ese PIN a otra persona.`)) return;
   try {
     const res = await fetchWithAuth(`/api/employees/${id}`, { method: "DELETE" });
     if (res.ok) {
@@ -5276,4 +5277,161 @@ async function loadBackupFiles() {
   } catch (e) {
     tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-rose-500">Error al cargar respaldos</td></tr>`;
   }
+}
+
+
+// =========================================================================
+// v1.0.6 — Revisión de bajas y PIN reutilizados en el biométrico
+// =========================================================================
+let bajaReview = null;
+
+function _fmtDT(iso) {
+  if (!iso) return "-";
+  return iso.replace("T", " ").substring(0, 16);
+}
+
+async function refreshBajaBadge() {
+  try {
+    const res = await fetchWithAuth("/api/employees/baja-review");
+    if (!res.ok) return;
+    bajaReview = await res.json();
+    const badge = document.getElementById("baja-review-badge");
+    if (badge) {
+      const n = bajaReview.total_alerts || 0;
+      badge.textContent = n;
+      badge.classList.toggle("hidden", n === 0);
+    }
+  } catch (e) { /* sin permiso o sin conexión */ }
+}
+
+async function openBajaReview() {
+  await refreshBajaBadge();
+  renderBajaReview();
+  openModal("baja-review-modal");
+}
+
+function _bajaTargetOptions(excludeId) {
+  return (currentEmployees || [])
+    .filter(e => e.is_active && e.id !== excludeId)
+    .sort((a, b) => (a.last_name + a.first_name).localeCompare(b.last_name + b.first_name))
+    .map(e => `<option value="${e.id}">${escapeHtml(e.last_name)}, ${escapeHtml(e.first_name)} — PIN ${escapeHtml(e.biometric_pin)}</option>`)
+    .join("");
+}
+
+function renderBajaReview() {
+  const box = document.getElementById("baja-review-body");
+  if (!box || !bajaReview) return;
+  const r = bajaReview;
+  const empRow = e => `<span class="font-bold text-slate-800">${escapeHtml(e.full_name)}</span>
+      <span class="font-mono text-[10px] bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 ml-1">PIN ${escapeHtml(e.biometric_pin)}</span>
+      ${e.department ? `<span class="text-[10px] text-slate-500 ml-1">${escapeHtml(e.department)}</span>` : ""}`;
+
+  const reactivated = r.reactivated.length ? r.reactivated.map(e => `
+    <div class="border border-amber-200 bg-amber-50/60 rounded-xl p-3 space-y-2">
+      <div>${empRow(e)}</div>
+      <div class="text-[11px] text-slate-600">Dado de baja el <b>${_fmtDT(e.deactivated_on)}</b>, pero hoy figura activo sin que nadie lo reactivara.
+        ${e.punches.count ? `Desde entonces su PIN marcó <b>${e.punches.count}</b> veces (última: ${_fmtDT(e.punches.last)}); probablemente es otra persona.` : "Su PIN no ha marcado desde la baja."}</div>
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="flex items-center gap-1.5 text-[11px] text-slate-700"><input type="checkbox" id="baja-dev-${e.id}" ${e.punches.count ? "" : "checked"}> Aplicar también la baja segura en el equipo</label>
+        <button onclick="bajaDeactivate(${e.id})" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[11px] font-semibold">Volver a dar de baja</button>
+      </div>
+      ${e.punches.count ? `<p class="text-[10px] text-rose-700"><i class="fa-solid fa-triangle-exclamation"></i> Si otra persona usa hoy este PIN en el equipo, deje desmarcada la casilla: la baja segura le borraría su huella. Primero regístrela con su propio PIN.</p>` : ""}
+    </div>`).join("") : `<p class="text-[11px] text-slate-400">Ninguno.</p>`;
+
+  const retained = r.retained.length ? r.retained.map(e => `
+    <div class="border border-rose-200 bg-rose-50/50 rounded-xl p-3 space-y-2">
+      <div>${empRow(e)}</div>
+      <div class="text-[11px] text-slate-600">De baja desde <b>${_fmtDT(e.deactivated_at)}</b>. Su PIN marcó <b>${e.punches.count}</b> veces después
+        (del ${_fmtDT(e.punches.first)} al ${_fmtDT(e.punches.last)}). Esas marcaciones están retenidas: no cuentan para nadie.</div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="bajaShowPunches(${e.id})" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold">Ver marcaciones</button>
+        <select id="baja-target-${e.id}" class="text-[11px] px-2 py-1.5 border border-slate-200 rounded-lg bg-white max-w-[320px]">
+          <option value="">¿Quién marcó realmente?</option>${_bajaTargetOptions(e.id)}
+        </select>
+        <button onclick="bajaReassign(${e.id})" class="px-3 py-1.5 bg-zkblue-600 hover:bg-zkblue-500 text-white rounded-lg text-[11px] font-semibold">Pasar marcaciones</button>
+      </div>
+      <div id="baja-punches-${e.id}" class="hidden"></div>
+    </div>`).join("") : `<p class="text-[11px] text-slate-400">Ninguno.</p>`;
+
+  const pending = r.pending_block.length ? `
+    <div class="flex items-center justify-between mb-2">
+      <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700"><input type="checkbox" onchange="document.querySelectorAll('.baja-pend').forEach(c=>c.checked=this.checked)"> Seleccionar todos</label>
+      <button onclick="bajaApplyBlock()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-[11px] font-semibold">Aplicar baja segura a los seleccionados</button>
+    </div>
+    <div class="grid sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
+      ${r.pending_block.map(e => `<label class="flex items-center gap-2 text-[11px] border border-slate-200 rounded-lg px-2 py-1.5 bg-white">
+        <input type="checkbox" class="baja-pend" value="${e.id}"> ${empRow(e)}</label>`).join("")}
+    </div>` : `<p class="text-[11px] text-slate-400">Ninguno.</p>`;
+
+  box.innerHTML = `
+    <section class="space-y-2">
+      <h5 class="font-bold text-xs text-amber-700 flex items-center gap-1.5"><i class="fa-solid fa-user-clock"></i> Reactivados por el biométrico (${r.reactivated.length})</h5>
+      ${reactivated}
+    </section>
+    <section class="space-y-2">
+      <h5 class="font-bold text-xs text-rose-700 flex items-center gap-1.5"><i class="fa-solid fa-fingerprint"></i> De baja con marcaciones posteriores — PIN reutilizado (${r.retained.length})</h5>
+      ${retained}
+    </section>
+    <section class="space-y-2">
+      <h5 class="font-bold text-xs text-slate-700 flex items-center gap-1.5"><i class="fa-solid fa-lock"></i> Bajas sin aplicar en el equipo (${r.pending_block.length})</h5>
+      <p class="text-[11px] text-slate-500">Se dieron de baja antes de la v1.0.6 y su PIN quedó libre en el biométrico. La baja segura los vuelve a crear en el equipo como "BAJA - ...", sin huellas ni rostro, para que el equipo no les dé ese PIN a otras personas. Antes, confirme que nadie nuevo usa ese PIN.</p>
+      ${pending}
+    </section>`;
+}
+
+async function bajaShowPunches(id) {
+  const box = document.getElementById(`baja-punches-${id}`);
+  if (!box) return;
+  if (!box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
+  const res = await fetchWithAuth(`/api/employees/baja-review/${id}/punches`);
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "No se pudieron leer las marcaciones", "error"); return; }
+  box.innerHTML = `<div class="max-h-40 overflow-y-auto border border-slate-200 rounded-lg bg-white text-[11px] font-mono divide-y">
+    ${data.punches.map(p => `<div class="px-2 py-1">${_fmtDT(p.timestamp)}:${p.timestamp.substring(17, 19)} · ${p.verify_type === 1 ? "huella" : p.verify_type === 15 ? "rostro" : "verif. " + p.verify_type}</div>`).join("")}
+  </div>`;
+  box.classList.remove("hidden");
+}
+
+async function bajaReassign(id) {
+  const sel = document.getElementById(`baja-target-${id}`);
+  const target = sel ? parseInt(sel.value) : NaN;
+  if (!target) { showToast("Elija quién marcó realmente", "error"); return; }
+  const src = bajaReview.retained.find(x => x.id === id);
+  const tgtName = sel.options[sel.selectedIndex].text;
+  if (!confirm(`¿Pasar las ${src.punches.count} marcaciones del PIN ${src.biometric_pin} (${src.full_name}) a ${tgtName}?\n\nSus horas se recalculan al instante.`)) return;
+  const res = await fetchWithAuth(`/api/employees/baja-review/${id}/reassign`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target_employee_id: target })
+  });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "No se pudieron pasar las marcaciones", "error"); return; }
+  showToast(`${data.moved} marcaciones pasadas a ${data.target}`, "success");
+  await openBajaReview();
+}
+
+async function bajaDeactivate(id) {
+  const e = bajaReview.reactivated.find(x => x.id === id);
+  const onDevice = document.getElementById(`baja-dev-${id}`)?.checked || false;
+  if (!confirm(`¿Dar de baja otra vez a ${e.full_name} (PIN ${e.biometric_pin}) desde el ${_fmtDT(e.deactivated_on)}?` +
+      (onDevice ? "\n\nTambién se le borrarán huellas y rostro del PIN en el equipo." : "\n\nSolo en el sistema: el equipo no se toca."))) return;
+  const res = await fetchWithAuth(`/api/employees/baja-review/${id}/deactivate`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apply_on_device: onDevice })
+  });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "No se pudo dar de baja", "error"); return; }
+  showToast(data.message + (data.warning ? ` Aviso: ${data.warning}` : ""), data.warning ? "error" : "success");
+  await loadEmployees(true);
+  await openBajaReview();
+}
+
+async function bajaApplyBlock() {
+  const ids = [...document.querySelectorAll(".baja-pend:checked")].map(c => parseInt(c.value));
+  if (!ids.length) { showToast("Seleccione al menos un empleado", "error"); return; }
+  if (!confirm(`¿Aplicar la baja segura en el equipo a ${ids.length} empleados?\n\nSe crearán en el biométrico como "BAJA - ..." sin huellas ni rostro. Si alguien nuevo usa hoy uno de esos PIN, perderá su huella en ese PIN.`)) return;
+  const res = await fetchWithAuth(`/api/employees/baja-review/apply-block`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ employee_ids: ids })
+  });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "No se pudo aplicar la baja segura", "error"); return; }
+  showToast(`Baja segura enviada a ${data.applied} empleados` + (data.errors.length ? ` · ${data.errors.length} con error` : ""), data.errors.length ? "error" : "success");
+  await openBajaReview();
 }

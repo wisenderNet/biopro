@@ -584,13 +584,13 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.5"
+    assert __version__ == "1.0.6"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.5"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.6"
     html = client.get("/").text
-    assert "v1.0.5" in html and 'id="app-version-badge"' in html
+    assert "v1.0.6" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.5"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.6"
 
 
 # ---------------------------------------------------------------------------
@@ -926,3 +926,237 @@ def test_v105_closed_period_not_recalculated_by_report(db):
     emp.generates_holiday_overtime = False
     db.commit()
     assert _row(db, emp, sat)["Feriado 100%"] == "10.0 hrs"   # mes cerrado: se mantiene lo pagado
+
+
+# ---------------------------------------------------------------------------
+# v1.0.6 — baja segura en el biométrico y revisión de PIN reutilizados
+# ---------------------------------------------------------------------------
+class FakeBio:
+    """BioAccess simulado: guarda el SQL ejecutado y una tabla pers_biotemplate en memoria."""
+    def __init__(self, templates=None):
+        self.executed = []
+        self.templates = list(templates or [])   # dicts
+        self.redis = []
+
+    def conn(self):
+        bio = self
+
+        class Cur:
+            description = None
+            rowcount = 1
+            def __init__(self):
+                self._rows, self._one = [], None
+            def execute(self, sql, params=None):
+                bio.executed.append((sql, params))
+                self._rows, self._one, self.description = [], None, None
+                if sql.startswith("SELECT * FROM pers_biotemplate"):
+                    rows = [t for t in bio.templates if t["person_pin"] == params[0]]
+                    cols = ["id", "person_pin", "bio_type", "template_no", "template_no_index", "template",
+                            "major_ver", "minor_ver", "valid_type", "duress", "create_time"]
+                    self.description = [(c,) for c in cols]
+                    self._rows = [tuple(t.get(c) for c in cols) for t in rows]
+                elif sql.startswith("DELETE FROM pers_biotemplate"):
+                    bio.templates = [t for t in bio.templates if t["person_pin"] != params[0]]
+                elif sql.startswith("INSERT INTO pers_biotemplate"):
+                    cols = sql.split("(", 1)[1].split(")", 1)[0].split(", ")
+                    bio.templates.append(dict(zip(cols, params)))
+                elif "COALESCE(MAX(id), 0) + 1 FROM adms_cmd_id" in sql:
+                    self._one = (len([1 for s, _ in bio.executed if "INSERT INTO adms_cmd_id" in s]) + 1,)
+            def fetchall(self):
+                return self._rows
+            def fetchone(self):
+                return self._one
+            def close(self):
+                pass
+
+        class Conn:
+            def cursor(self):
+                return Cur()
+            def commit(self):
+                pass
+            def rollback(self):
+                pass
+            def close(self):
+                pass
+        return Conn()
+
+    def redis_client(self):
+        bio = self
+
+        class R:
+            def get(self, k):
+                return None
+            def set(self, k, v):
+                pass
+            def rpush(self, k, v):
+                bio.redis.append(v)
+        return R()
+
+    def commands(self):
+        return [p[3] for s, p in self.executed if "INSERT INTO adms_devcmd" in s]
+
+    def patches(self):
+        return (patch("app.services.two_way_sync.get_bioaccess_db_conn", side_effect=lambda *a, **k: self.conn()),
+                patch("app.services.two_way_sync.get_bioaccess_redis_client", side_effect=lambda: self.redis_client()))
+
+
+def test_v106_deactivate_keeps_user_on_device_without_biometrics(db, client):
+    admin = make_user(db)
+    emp = employee(db, pin="72", first="RONDALD", last="OJEDA")
+    db.commit()
+    bio = FakeBio([{"id": "t1", "person_pin": "72", "bio_type": 1, "template_no": 6, "template_no_index": 0,
+                    "template": "QUJD\nREVG", "major_ver": 12, "minor_ver": 0, "valid_type": 1, "duress": 0,
+                    "create_time": datetime(2026, 10, 1, 8, 0)},
+                   {"id": "t2", "person_pin": "72", "bio_type": 9, "template_no": 0, "template_no_index": 0,
+                    "template": "RkFDRQ==", "major_ver": 39, "minor_ver": 1, "valid_type": 1, "duress": 0,
+                    "create_time": None}])
+    p1, p2 = bio.patches()
+    with p1, p2:
+        assert client.delete(f"/api/employees/{emp.id}", headers=auth(admin)).status_code == 200
+    db.expire_all()
+    cmds = bio.commands()
+    assert not any("DATA DELETE user" in c for c in cmds)          # el usuario NO se borra del equipo
+    assert any("Pin=72" in c and "Name=BAJA - RONDALD OJEDA" in c and "Privilege=0" in c for c in cmds)
+    assert "DATA DELETE biodata Pin=72\r\n" in cmds
+    assert bio.templates == []                                      # BioAccess no puede devolverle la huella
+    upd = [p for s, p in bio.executed if s.startswith("UPDATE pers_person SET name")][0]
+    assert upd == ("BAJA - RONDALD", "72")                          # sigue activo en BioAccess: PIN ocupado
+    e = db.get(Employee, emp.id)
+    assert e.is_active is False and e.deactivated_at is not None and e.device_blocked is True
+    from app.models.biometric_backup import BiometricTemplateBackup
+    assert db.query(BiometricTemplateBackup).filter_by(employee_id=emp.id).count() == 2
+
+    # Reactivar: se devuelven las plantillas y el nombre
+    bio2 = FakeBio()
+    p1, p2 = bio2.patches()
+    with p1, p2:
+        assert client.post(f"/api/employees/{emp.id}/activate", headers=auth(admin)).status_code == 200
+    db.expire_all()
+    cmds = bio2.commands()
+    assert sum(1 for c in cmds if c.startswith("DATA UPDATE biodata Pin=72")) == 2
+    fp = [c for c in cmds if "Type=1" in c and c.startswith("DATA UPDATE biodata")][0]
+    assert "No=6" in fp and "MajorVer=12" in fp and "Tmp=QUJDREVG\r\n" in fp
+    assert any("Name=RONDALD OJEDA" in c for c in cmds)
+    assert {t["person_pin"] for t in bio2.templates} == {"72"} and len(bio2.templates) == 2
+    e = db.get(Employee, emp.id)
+    assert e.is_active is True and e.deactivated_at is None and e.device_blocked is False
+    assert db.query(BiometricTemplateBackup).filter_by(employee_id=emp.id).count() == 0
+
+
+def test_v106_bioaccess_sync_does_not_reactivate_or_rename_a_system_baja(db):
+    from app.services.biometric_import_service import BiometricImportService
+    emp = employee(db, pin="72", first="RONDALD", last="OJEDA")
+    emp.is_active = False
+    emp.deactivated_at = datetime(2026, 11, 25, 14, 28)
+    emp.updated_at = datetime(2026, 11, 25, 19, 28)
+    db.commit()
+
+    class Cur:
+        def execute(self, sql, params=None):
+            if "FROM pers_person" in sql:   # el equipo le dio el PIN 72 a otra persona y BioAccess lo activó
+                self.rows = [(1, "72", "CARLOS", "CASTRO", None, None, None, None, None, None, 0, datetime(2026, 12, 8, 11, 0))]
+            elif "att_transaction" in sql:
+                self.rows = [("72", datetime(2026, 12, 8, 11, 7, 6), 0, 1)]
+            else:
+                self.rows = []
+        def fetchall(self):
+            return self.rows
+        def close(self):
+            pass
+
+    class Conn:
+        def cursor(self):
+            return Cur()
+        def rollback(self):
+            pass
+        def close(self):
+            pass
+
+    with patch("app.services.biometric_import_service.psycopg2.connect", return_value=Conn()):
+        BiometricImportService.sync_from_biometric(db)
+    db.expire_all()
+    e = db.get(Employee, emp.id)
+    assert e.is_active is False and e.first_name == "RONDALD"
+
+
+def test_v106_reused_pin_punches_are_retained_and_can_be_reassigned(db, client):
+    admin = make_user(db)
+    s = Shift(code="OFI", name="Oficina", entry_time=time(8, 0), exit_time=time(17, 0), expected_work_minutes=480)
+    db.add(s)
+    db.flush()
+    old = employee(db, pin="8", first="CARLOS", last="CASTRO")
+    new = employee(db, pin="134", first="ERIKA", last="DELGADO")
+    for e in (old, new):
+        db.add(EmployeeShift(employee_id=e.id, shift_id=s.id, effective_from=date(2026, 1, 1), days_of_week="1,2,3,4,5"))
+    old.is_active = False
+    old.deactivated_at = datetime(2026, 12, 1, 14, 0)
+    punch(db, old, datetime(2026, 11, 30, 8, 0))          # antes de la baja: es de Carlos
+    punch(db, old, datetime(2026, 12, 2, 8, 0))           # después: otra persona con el PIN 8
+    punch(db, old, datetime(2026, 12, 2, 17, 0))
+    db.commit()
+
+    review = client.get("/api/employees/baja-review", headers=auth(admin)).json()
+    assert [r["id"] for r in review["retained"]] == [old.id]
+    assert review["retained"][0]["punches"]["count"] == 2
+    assert review["total_alerts"] == 1
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["baja_alerts"] == 1
+
+    res = client.post(f"/api/employees/baja-review/{old.id}/reassign", headers=auth(admin),
+                      json={"target_employee_id": new.id})
+    assert res.status_code == 200 and res.json()["moved"] == 2
+    row = _row(db, new, date(2026, 12, 2))
+    assert (row["Entrada"], row["Salida"], row["Estado"]) == ("08:00:00", "17:00:00", "PRESENT")
+    # la marcación anterior a la baja sigue siendo de Carlos y ya no hay alertas
+    assert db.query(AttendanceRaw).filter_by(employee_id=old.id).count() == 1
+    assert client.get("/api/employees/baja-review", headers=auth(admin)).json()["total_alerts"] == 0
+
+
+def test_v106_employee_reactivated_by_device_is_detected_and_deactivated_again(db, client):
+    from app.models.audit import AuditLog
+    admin = make_user(db)
+    emp = employee(db, pin="72", first="RONDALD", last="OJEDA")   # activo otra vez por la sincronización
+    db.add(AuditLog(user_id=admin.id, action="DEACTIVATE", entity="employee", entity_id=str(emp.id),
+                    details="Empleado desactivado", created_at=datetime(2026, 11, 25, 19, 28, 2)))
+    punch(db, emp, datetime(2026, 12, 8, 11, 7, 6))
+    db.commit()
+
+    review = client.get("/api/employees/baja-review", headers=auth(admin)).json()
+    r = review["reactivated"][0]
+    assert r["id"] == emp.id and r["deactivated_on"].startswith("2026-11-25T14:28") and r["punches"]["count"] == 1
+
+    bio = FakeBio()
+    p1, p2 = bio.patches()
+    with p1, p2:
+        res = client.post(f"/api/employees/baja-review/{emp.id}/deactivate", headers=auth(admin),
+                          json={"apply_on_device": False})
+    assert res.status_code == 200
+    assert bio.commands() == []                                       # solo en el sistema
+    db.expire_all()
+    e = db.get(Employee, emp.id)
+    assert e.is_active is False and e.deactivated_at == datetime(2026, 11, 25, 14, 28, 2)
+    review = client.get("/api/employees/baja-review", headers=auth(admin)).json()
+    assert review["reactivated"] == [] and review["retained"][0]["id"] == emp.id
+
+
+def test_v106_punch_belongs_to_linked_employee_not_to_pin(db):
+    a = employee(db, pin="8", first="A", last="Uno")
+    b = employee(db, pin="9", first="B", last="Dos")
+    db.add(AttendanceRaw(user_pin="8", employee_id=b.id, timestamp=datetime(2026, 12, 2, 8, 0), punch_state=0))
+    db.add(AttendanceRaw(user_pin="8", employee_id=None, timestamp=datetime(2026, 12, 2, 9, 0), punch_state=0))
+    db.commit()
+    start, end = datetime(2026, 12, 2), datetime(2026, 12, 3)
+    assert [p.timestamp.hour for p in Engine._punches_between(db, a, start, end)] == [9]
+    assert [p.timestamp.hour for p in Engine._punches_between(db, b, start, end)] == [8]
+
+
+def test_v106_excel_import_does_not_reactivate_a_baja(db):
+    from app.services.file_importer import FileImporterService
+    emp = employee(db, pin="72", first="RONDALD", last="OJEDA")
+    emp.is_active = False
+    emp.deactivated_at = datetime(2026, 11, 25, 14, 28)
+    db.commit()
+    csv = f"codigo,pin,nombres,apellidos\n{emp.employee_code},72,RONDALD JOSE,OJEDA\n".encode()
+    res = FileImporterService.import_employees_file(db, csv, "e.csv")
+    db.expire_all()
+    assert db.get(Employee, emp.id).is_active is False
+    assert any("dado de baja" in x for x in res.errors)

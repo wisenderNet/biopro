@@ -15,6 +15,8 @@ logger = logging.getLogger("biocontrol.migrations")
 # (tabla, columna, DDL de PostgreSQL, DDL de SQLite)
 NEW_COLUMNS = [
     ("devices", "is_enabled", "BOOLEAN NOT NULL DEFAULT TRUE", "BOOLEAN NOT NULL DEFAULT 1"),
+    ("employees", "deactivated_at", "TIMESTAMP NULL", "DATETIME NULL"),
+    ("employees", "device_blocked", "BOOLEAN NOT NULL DEFAULT FALSE", "BOOLEAN NOT NULL DEFAULT 0"),
 ]
 
 
@@ -101,6 +103,35 @@ def _restore_shift_history(engine: Engine) -> None:
             logger.info(f"Migración: {restored} asignaciones de turno históricas restauradas con fecha de cierre.")
 
 
+def _backfill_deactivated_at(engine: Engine) -> None:
+    """v1.0.6: fecha de baja de los empleados ya inactivos, tomada de la última baja en auditoría."""
+    key = "migration_v106_deactivated_at"
+    tables = set(inspect(engine).get_table_names())
+    if not {"employees", "audit_logs", "system_settings"} <= tables:
+        return
+    with engine.begin() as conn:
+        if _flag_done(conn, key):
+            return
+        rows = conn.execute(text("""
+            SELECT e.id, MAX(a.created_at) FROM employees e
+            JOIN audit_logs a ON a.entity = 'employee' AND a.action = 'DEACTIVATE' AND a.entity_id = CAST(e.id AS VARCHAR)
+            WHERE e.is_active = :f AND e.deactivated_at IS NULL
+            GROUP BY e.id
+        """), {"f": False}).fetchall()
+        for emp_id, utc_dt in rows:
+            if utc_dt is None:
+                continue
+            if not isinstance(utc_dt, datetime):
+                utc_dt = datetime.fromisoformat(str(utc_dt)[:19])
+            # auditoría en UTC; las marcaciones están en hora local de Ecuador (UTC-5)
+            conn.execute(text("UPDATE employees SET deactivated_at = :d WHERE id = :i"),
+                         {"d": utc_dt - timedelta(hours=5), "i": emp_id})
+        _set_flag(conn, key, "Fecha de baja de empleados inactivos completada (v1.0.6)")
+        if rows:
+            logger.info(f"Migración v1.0.6: fecha de baja registrada para {len(rows)} empleados inactivos.")
+
+
 def run_migrations(engine: Engine) -> None:
     _add_missing_columns(engine)
     _restore_shift_history(engine)
+    _backfill_deactivated_at(engine)

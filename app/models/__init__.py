@@ -13,6 +13,7 @@ from app.models.system_setting import SystemSetting
 from app.models.device_command import DeviceCommand
 from app.models.company_setting import CompanySetting
 from app.models.payroll_period import PayrollPeriod
+from app.models.biometric_backup import BiometricTemplateBackup
 
 __all__ = [
     "User",
@@ -31,5 +32,6 @@ __all__ = [
     "SystemSetting",
     "DeviceCommand",
     "CompanySetting",
-    "PayrollPeriod"
+    "PayrollPeriod",
+    "BiometricTemplateBackup"
 ]

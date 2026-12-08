@@ -1,4 +1,4 @@
-# BioControl ZKTeco SenseFace 2A — v1.0.5
+# BioControl ZKTeco SenseFace 2A — v1.0.6
 
 Sistema de control de asistencia para equipos **ZKTeco SenseFace 2A** integrado con **ZKBioAccess**: ingesta de marcaciones (ADMS Push, Pull TCP 4370, repositorio BioAccess y archivos USB/Excel), motor de cálculo con turnos fijos, nocturnos y rotativos, feriados, permisos, horas extra según la política de la empresa, reportes Excel/PDF y respaldos.
 
@@ -86,7 +86,7 @@ Un usuario nuevo sin módulos indicados solo ve el Dashboard. Contraseñas: mín
 
 ```bash
 pip install -r requirements.txt
-PYTHONPATH=. pytest tests            # 119 pruebas
+PYTHONPATH=. pytest tests            # 125 pruebas
 npm install && npm run build:css     # tras cambiar clases Tailwind en templates o app.js
 ```
 
