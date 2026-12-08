@@ -51,7 +51,7 @@ def last_status_actions(db: Session) -> Dict[int, tuple]:
     """Última acción de alta/baja/edición hecha por un usuario, por empleado: {id: (acción, fecha UTC)}."""
     out: Dict[int, tuple] = {}
     rows = db.query(AuditLog.entity_id, AuditLog.action, AuditLog.created_at).filter(
-        AuditLog.entity == "employee", AuditLog.action.in_(("DEACTIVATE", "ACTIVATE", "UPDATE", "CREATE"))
+        AuditLog.entity == "employee", AuditLog.action.in_(("DEACTIVATE", "ACTIVATE", "UPDATE", "CREATE", "TRANSFER_PIN"))
     ).order_by(AuditLog.created_at.asc(), AuditLog.id.asc()).all()
     for entity_id, action, created in rows:
         try:
@@ -61,9 +61,39 @@ def last_status_actions(db: Session) -> Dict[int, tuple]:
     return out
 
 
+ARCHIVED_PIN_RE = r"^\d+-B\d+$"
+
+
+def is_archived_pin(pin: Optional[str]) -> bool:
+    import re
+    return bool(re.match(ARCHIVED_PIN_RE, str(pin or "")))
+
+
+def deactivation_starts(db: Session) -> Dict[int, datetime]:
+    """Inicio (hora local) de la baja vigente según auditoría: la primera baja después del último
+    alta/edición hecha por un usuario. Si hubo varias bajas seguidas (porque el biométrico lo reactivaba),
+    cuenta la primera, que es cuando el equipo liberó el PIN."""
+    starts: Dict[int, Optional[datetime]] = {}
+    rows = db.query(AuditLog.entity_id, AuditLog.action, AuditLog.created_at).filter(
+        AuditLog.entity == "employee", AuditLog.action.in_(("DEACTIVATE", "ACTIVATE", "UPDATE", "CREATE", "TRANSFER_PIN"))
+    ).order_by(AuditLog.created_at.asc(), AuditLog.id.asc()).all()
+    for entity_id, action, created in rows:
+        try:
+            eid = int(entity_id)
+        except (TypeError, ValueError):
+            continue
+        if action == "DEACTIVATE":
+            if starts.get(eid) is None:
+                starts[eid] = created - AUDIT_UTC_OFFSET
+        else:
+            starts[eid] = None
+    return {k: v.replace(microsecond=0) for k, v in starts.items() if v is not None}
+
+
 def build_review(db: Session) -> Dict[str, Any]:
-    employees: List[Employee] = db.query(Employee).all()
+    employees: List[Employee] = [e for e in db.query(Employee).all() if not is_archived_pin(e.biometric_pin)]
     actions = last_status_actions(db)
+    starts = deactivation_starts(db)
     retained, reactivated, pending_block = [], [], []
 
     for e in employees:
@@ -71,7 +101,9 @@ def build_review(db: Session) -> Dict[str, Any]:
             if e.deactivated_at:
                 summary = _punch_summary(db, e, e.deactivated_at)
                 if summary["count"]:
-                    retained.append({**_emp_dict(e), "punches": summary})
+                    since = min(filter(None, [e.deactivated_at, starts.get(e.id)]))
+                    retained.append({**_emp_dict(e), "punches": summary,
+                                     "suggested_since": since.replace(microsecond=0).isoformat()})
                     continue
             if not e.device_blocked:
                 pending_block.append(_emp_dict(e))
@@ -79,8 +111,10 @@ def build_review(db: Session) -> Dict[str, Any]:
             last = actions.get(e.id)
             if last and last[0] == "DEACTIVATE":
                 since = last[1] - AUDIT_UTC_OFFSET
+                first = starts.get(e.id) or since
                 reactivated.append({**_emp_dict(e), "deactivated_on": since.isoformat(),
-                                    "punches": _punch_summary(db, e, since)})
+                                    "suggested_since": first.isoformat(),
+                                    "punches": _punch_summary(db, e, min(first, since))})
 
     retained.sort(key=lambda x: x["punches"]["last"] or "", reverse=True)
     reactivated.sort(key=lambda x: x["deactivated_on"], reverse=True)

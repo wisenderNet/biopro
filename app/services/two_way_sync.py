@@ -472,6 +472,10 @@ class TwoWaySyncService:
     @classmethod
     def queue_employee_update(cls, db: Session, employee: Employee, device_id: Optional[int] = None) -> Dict[str, Any]:
         """Envía al equipo los datos del empleado por el canal configurado. Un inactivo se da de baja."""
+        from app.services.baja_review import is_archived_pin
+        if is_archived_pin(employee.biometric_pin):
+            # Ficha de archivo (su PIN pasó a otra persona): no existe en el equipo, no se envía nada
+            return {"ok": True, "channel": "none", "archived": True, "error": None}
         if not employee.is_active:
             return cls.queue_employee_block(db, employee, device_id)
 

@@ -5305,6 +5305,9 @@ async function refreshBajaBadge() {
 }
 
 async function openBajaReview() {
+  if (!currentDepartments || !currentDepartments.length) {
+    try { const r = await fetchWithAuth("/api/system/departments"); if (r.ok) currentDepartments = await r.json(); } catch (e) {}
+  }
   await refreshBajaBadge();
   renderBajaReview();
   openModal("baja-review-modal");
@@ -5316,6 +5319,73 @@ function _bajaTargetOptions(excludeId) {
     .sort((a, b) => (a.last_name + a.first_name).localeCompare(b.last_name + b.first_name))
     .map(e => `<option value="${e.id}">${escapeHtml(e.last_name)}, ${escapeHtml(e.first_name)} — PIN ${escapeHtml(e.biometric_pin)}</option>`)
     .join("");
+}
+
+
+function _bajaTransferForm(e) {
+  const since = (e.suggested_since || e.deactivated_at || "").substring(0, 16);
+  const depts = (currentDepartments || []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join("");
+  return `
+    <details class="bg-white border border-slate-200 rounded-lg">
+      <summary class="cursor-pointer px-3 py-2 text-[11px] font-semibold text-zkblue-700"><i class="fa-solid fa-right-left mr-1"></i> El equipo le dio el PIN ${escapeHtml(e.biometric_pin)} a otra persona: asignárselo</summary>
+      <div class="p-3 space-y-2 text-[11px]">
+        <p class="text-slate-500">La ficha de ${escapeHtml(e.full_name)} pasa a archivo con su historial. El PIN ${escapeHtml(e.biometric_pin)} queda para quien lo usa hoy en el biométrico y sus marcaciones desde la fecha indicada pasan a esa persona. En el equipo no hay que volver a registrar a nadie.</p>
+        <label class="flex items-center gap-2">Desde <input type="datetime-local" id="tp-since-${e.id}" value="${since}" class="px-2 py-1 border border-slate-200 rounded"></label>
+        <div class="flex gap-4">
+          <label class="flex items-center gap-1"><input type="radio" name="tp-mode-${e.id}" value="new" checked onchange="_tpMode(${e.id})"> Persona nueva</label>
+          <label class="flex items-center gap-1"><input type="radio" name="tp-mode-${e.id}" value="existing" onchange="_tpMode(${e.id})"> Empleado ya registrado (cambia a este PIN)</label>
+        </div>
+        <div id="tp-new-${e.id}" class="grid sm:grid-cols-2 gap-2">
+          <input id="tp-first-${e.id}" placeholder="Nombres" class="px-2 py-1.5 border border-slate-200 rounded">
+          <input id="tp-last-${e.id}" placeholder="Apellidos" class="px-2 py-1.5 border border-slate-200 rounded">
+          <select id="tp-dept-${e.id}" class="px-2 py-1.5 border border-slate-200 rounded bg-white"><option value="">Mismo departamento</option>${depts}</select>
+          <label class="flex items-center gap-1.5"><input type="checkbox" id="tp-shifts-${e.id}" checked> Copiar sus turnos</label>
+        </div>
+        <div id="tp-existing-${e.id}" class="hidden">
+          <select id="tp-emp-${e.id}" class="px-2 py-1.5 border border-slate-200 rounded bg-white max-w-full"><option value="">Elija el empleado</option>${_bajaTargetOptions(e.id)}</select>
+          <p class="text-slate-500 mt-1">Su PIN actual queda reservado como baja, para que el sistema no lo cree como empleado nuevo.</p>
+        </div>
+        <button onclick="bajaTransferPin(${e.id})" class="px-3 py-1.5 bg-zkblue-600 hover:bg-zkblue-500 text-white rounded-lg font-semibold">Asignar PIN ${escapeHtml(e.biometric_pin)}</button>
+      </div>
+    </details>`;
+}
+
+function _tpMode(id) {
+  const mode = document.querySelector(`input[name="tp-mode-${id}"]:checked`).value;
+  document.getElementById(`tp-new-${id}`).classList.toggle("hidden", mode !== "new");
+  document.getElementById(`tp-existing-${id}`).classList.toggle("hidden", mode !== "existing");
+}
+
+async function bajaTransferPin(id) {
+  const e = [...bajaReview.reactivated, ...bajaReview.retained].find(x => x.id === id);
+  const since = document.getElementById(`tp-since-${id}`).value;
+  if (!since) { showToast("Indique desde cuándo", "error"); return; }
+  const mode = document.querySelector(`input[name="tp-mode-${id}"]:checked`).value;
+  const body = { since: since + ":00" };
+  let who;
+  if (mode === "new") {
+    const first = document.getElementById(`tp-first-${id}`).value.trim();
+    const last = document.getElementById(`tp-last-${id}`).value.trim();
+    if (!first || !last) { showToast("Escriba nombres y apellidos", "error"); return; }
+    const dept = document.getElementById(`tp-dept-${id}`).value;
+    body.new_person = { first_name: first, last_name: last, department_id: dept ? parseInt(dept) : null };
+    body.copy_shifts = document.getElementById(`tp-shifts-${id}`).checked;
+    who = `${first} ${last} (nuevo)`;
+  } else {
+    const sel = document.getElementById(`tp-emp-${id}`);
+    if (!sel.value) { showToast("Elija el empleado", "error"); return; }
+    body.existing_employee_id = parseInt(sel.value);
+    who = sel.options[sel.selectedIndex].text;
+  }
+  if (!confirm(`¿Asignar el PIN ${e.biometric_pin} a ${who}?\n\n${e.full_name} queda archivado con su historial y las marcaciones del PIN desde ${since.replace("T", " ")} pasan a ${who}.`)) return;
+  const res = await fetchWithAuth(`/api/employees/baja-review/${id}/transfer-pin`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) { showToast(data.detail || "No se pudo asignar el PIN", "error"); return; }
+  showToast(`PIN ${data.pin} asignado a ${data.employee}: ${data.moved} marcaciones pasadas` + (data.warning ? `. Aviso: ${data.warning}` : ""), data.warning ? "error" : "success");
+  await loadEmployees(true);
+  await openBajaReview();
 }
 
 function renderBajaReview() {
@@ -5335,7 +5405,8 @@ function renderBajaReview() {
         <label class="flex items-center gap-1.5 text-[11px] text-slate-700"><input type="checkbox" id="baja-dev-${e.id}" ${e.punches.count ? "" : "checked"}> Aplicar también la baja segura en el equipo</label>
         <button onclick="bajaDeactivate(${e.id})" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-[11px] font-semibold">Volver a dar de baja</button>
       </div>
-      ${e.punches.count ? `<p class="text-[10px] text-rose-700"><i class="fa-solid fa-triangle-exclamation"></i> Si otra persona usa hoy este PIN en el equipo, deje desmarcada la casilla: la baja segura le borraría su huella. Primero regístrela con su propio PIN.</p>` : ""}
+      ${e.punches.count ? `<p class="text-[10px] text-rose-700"><i class="fa-solid fa-triangle-exclamation"></i> Si otra persona usa hoy este PIN en el equipo, deje desmarcada la casilla: la baja segura le borraría su huella. Mejor asígnele el PIN con la opción de abajo.</p>` : ""}
+      ${_bajaTransferForm(e)}
     </div>`).join("") : `<p class="text-[11px] text-slate-400">Ninguno.</p>`;
 
   const retained = r.retained.length ? r.retained.map(e => `
@@ -5351,6 +5422,7 @@ function renderBajaReview() {
         <button onclick="bajaReassign(${e.id})" class="px-3 py-1.5 bg-zkblue-600 hover:bg-zkblue-500 text-white rounded-lg text-[11px] font-semibold">Pasar marcaciones</button>
       </div>
       <div id="baja-punches-${e.id}" class="hidden"></div>
+      ${_bajaTransferForm(e)}
     </div>`).join("") : `<p class="text-[11px] text-slate-400">Ninguno.</p>`;
 
   const pending = r.pending_block.length ? `

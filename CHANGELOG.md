@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.7] — 2026-12-08
+
+### Nuevo — asignar a otra persona el PIN que el biométrico ya reasignó
+- En **Revisión de Bajas**, cada caso tiene la opción "El equipo le dio el PIN a otra persona: asignárselo". Se deja todo como está en el equipo, sin volver a registrar a nadie:
+  - La ficha anterior pasa a **archivo** (PIN "8-B39"), conserva su historial y no se envía al equipo.
+  - El PIN queda para una **persona nueva** (con opción de copiar los turnos) o para un **empleado ya registrado**, que cambia a ese PIN. En este último caso, su PIN anterior queda reservado como baja para que la sincronización no lo cree como empleado nuevo.
+  - Las marcaciones del PIN desde la fecha indicada pasan a esa persona y se recalculan. La fecha sugerida es la **primera baja**, cuando el equipo liberó el PIN.
+  - Se envía al equipo el nombre correcto de ese PIN.
+
 ## [1.0.6] — 2026-12-08
 
 ### Cambiado — baja segura en el biométrico

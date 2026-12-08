@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 import logging
@@ -102,6 +102,20 @@ class ApplyBlockRequest(BaseModel):
     employee_ids: List[int]
 
 
+class TransferNewPerson(BaseModel):
+    first_name: str
+    last_name: str
+    department_id: Optional[int] = None
+    document_id: Optional[str] = None
+
+
+class TransferPinRequest(BaseModel):
+    since: datetime
+    new_person: Optional[TransferNewPerson] = None
+    existing_employee_id: Optional[int] = None
+    copy_shifts: bool = True
+
+
 @router.get("/baja-review")
 def get_baja_review(db: Session = Depends(get_db), user=Depends(AuthService.require_module("employees"))):
     """Empleados de baja con marcaciones posteriores, reactivados por el biométrico y bajas sin aplicar en el equipo."""
@@ -200,6 +214,121 @@ def deactivate_reactivated_employee(employee_id: int, data: ReviewDeactivateRequ
     ))
     db.commit()
     return {"message": f"{emp.full_name} quedó de baja desde {emp.deactivated_at:%Y-%m-%d %H:%M}.", "warning": warning}
+
+
+@router.post("/baja-review/{employee_id}/transfer-pin")
+def transfer_pin(employee_id: int, data: TransferPinRequest, db: Session = Depends(get_db),
+                 user=Depends(AuthService.require_module_write("employees"))):
+    """
+    El biométrico le dio el PIN de un empleado dado de baja a otra persona y así se queda.
+    La ficha anterior pasa a archivo (PIN "8-B39"), conserva su historial y deja de existir en el equipo;
+    el PIN queda para la persona que hoy lo usa en el biométrico (nueva o ya registrada con otro PIN)
+    y sus marcaciones desde `since` pasan a ella.
+    """
+    from app.models.attendance_raw import AttendanceRaw
+    from sqlalchemy import or_, and_
+    from app.services.baja_review import is_archived_pin
+    from app.services.attendance_engine import AttendanceCalculationEngine
+    from app.utils import get_ecuador_now
+
+    old = db.query(Employee).filter(Employee.id == employee_id).first()
+    if not old:
+        raise HTTPException(status_code=404, detail="Empleado no encontrado")
+    if is_archived_pin(old.biometric_pin):
+        raise HTTPException(status_code=400, detail="Esta ficha ya está archivada.")
+    if bool(data.new_person) == bool(data.existing_employee_id):
+        raise HTTPException(status_code=400, detail="Indique una persona nueva o un empleado existente (solo uno).")
+    since = data.since.replace(tzinfo=None, microsecond=0)
+    pin = old.biometric_pin
+
+    target = None
+    prev_pin = None
+    if data.existing_employee_id:
+        target = db.query(Employee).filter(Employee.id == data.existing_employee_id).first()
+        if not target or target.id == old.id:
+            raise HTTPException(status_code=400, detail="Elija un empleado distinto.")
+        if is_archived_pin(target.biometric_pin):
+            raise HTTPException(status_code=400, detail="No se puede usar una ficha archivada.")
+    else:
+        np_ = data.new_person
+        if not (np_.first_name or "").strip() or not (np_.last_name or "").strip():
+            raise HTTPException(status_code=400, detail="Nombres y apellidos son obligatorios.")
+        doc = (np_.document_id or "").strip() or None
+        if doc and db.query(Employee.id).filter(Employee.document_id == doc).first():
+            raise HTTPException(status_code=409, detail=f"La cédula {doc} ya está registrada en otro empleado.")
+
+    # 1) Ficha anterior a archivo: libera el PIN en el sistema; el equipo no se toca
+    old_shifts = [a for a in old.shifts if a.is_active]
+    old.biometric_pin = f"{pin}-B{old.id}"
+    old.is_active = False
+    old.deactivated_at = min(filter(None, [old.deactivated_at, since]))
+    old.device_blocked = True
+    db.flush()
+
+    # 2) El PIN para quien lo usa hoy en el biométrico
+    placeholder = None
+    if target is not None:
+        prev_pin = target.biometric_pin
+        target.biometric_pin = pin
+        target.is_active = True
+        target.deactivated_at = None
+        target.device_blocked = False
+        db.flush()
+        # Su PIN anterior sigue existiendo en el equipo y en BioAccess: se reserva con una ficha de baja
+        # para que la sincronización no lo cree como empleado nuevo ni el equipo lo reasigne sin aviso.
+        code = f"{target.employee_code}-P{prev_pin}"[:50]
+        n = 1
+        while db.query(Employee.id).filter(Employee.employee_code == code).first():
+            n += 1
+            code = f"{target.employee_code}-P{prev_pin}-{n}"[:50]
+        placeholder = Employee(employee_code=code, biometric_pin=prev_pin, first_name=target.first_name,
+                               last_name=f"{target.last_name} (PIN anterior)"[:100], department_id=target.department_id,
+                               is_active=False, deactivated_at=since, device_blocked=False)
+        db.add(placeholder)
+    else:
+        np_ = data.new_person
+        target = Employee(employee_code=calculate_next_credentials(db)["next_code"], biometric_pin=pin,
+                          first_name=np_.first_name.strip()[:100], last_name=np_.last_name.strip()[:100],
+                          department_id=np_.department_id or old.department_id,
+                          document_id=(np_.document_id or "").strip() or None,
+                          hire_date=since.date(), is_active=True)
+        db.add(target)
+        db.flush()
+        if data.copy_shifts:
+            for a in old_shifts:
+                db.add(EmployeeShift(employee_id=target.id, shift_id=a.shift_id,
+                                     effective_from=max(since.date(), a.effective_from or since.date()),
+                                     effective_to=a.effective_to, days_of_week=a.days_of_week, is_active=True))
+    db.flush()
+
+    # 3) Marcaciones del PIN desde la fecha indicada pasan a la persona que lo usa
+    moved = db.query(AttendanceRaw).filter(
+        or_(AttendanceRaw.employee_id == old.id,
+            and_(AttendanceRaw.employee_id.is_(None), AttendanceRaw.user_pin == pin)),
+        AttendanceRaw.timestamp >= since
+    ).all()
+    for p in moved:
+        p.employee_id = target.id
+
+    db.add(AuditLog(
+        user_id=user.id, action="TRANSFER_PIN", entity="employee", entity_id=str(target.id),
+        details=(f"PIN {pin} asignado a {target.full_name}"
+                 + (f" (antes PIN {prev_pin}; ese PIN queda reservado como baja)" if prev_pin else " (alta nueva)")
+                 + f". La ficha anterior {old.full_name} queda archivada como PIN {old.biometric_pin}. "
+                 f"{len(moved)} marcaciones desde {since:%Y-%m-%d %H:%M} pasadas a {target.full_name}.")
+    ))
+    db.commit()
+    db.refresh(target)
+
+    warning = _push_employee(db, target)  # nombre correcto del PIN en BioAccess y en el equipo
+    db.commit()
+    try:
+        today = get_ecuador_now().date()
+        AttendanceCalculationEngine.calculate_range(db, since.date(), today, employee_id=target.id)
+    except Exception as e:
+        logger.warning(f"Aviso al recalcular tras asignar el PIN {pin}: {e}")
+    return {"pin": pin, "employee_id": target.id, "employee": target.full_name, "previous_pin": prev_pin,
+            "archived_as": old.biometric_pin, "moved": len(moved), "warning": warning}
 
 
 @router.post("/baja-review/apply-block")

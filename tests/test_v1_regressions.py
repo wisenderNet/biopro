@@ -584,13 +584,13 @@ def test_leaves_api_recalculates_attendance(db, client):
 
 def test_version_endpoint_and_dashboard(client, db):
     from app.version import __version__
-    assert __version__ == "1.0.6"
+    assert __version__ == "1.0.7"
     res = client.get("/api/system/version")
-    assert res.status_code == 200 and res.json()["version"] == "1.0.6"
+    assert res.status_code == 200 and res.json()["version"] == "1.0.7"
     html = client.get("/").text
-    assert "v1.0.6" in html and 'id="app-version-badge"' in html
+    assert "v1.0.7" in html and 'id="app-version-badge"' in html
     admin = make_user(db)
-    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.6"
+    assert client.get("/api/system/stats", headers=auth(admin)).json()["app_version"] == "1.0.7"
 
 
 # ---------------------------------------------------------------------------
@@ -1160,3 +1160,93 @@ def test_v106_excel_import_does_not_reactivate_a_baja(db):
     db.expire_all()
     assert db.get(Employee, emp.id).is_active is False
     assert any("dado de baja" in x for x in res.errors)
+
+
+def test_v107_transfer_pin_to_new_person_and_to_existing_employee(db, client):
+    """Caso real: el equipo dio el PIN 8 a Erika y el 72 a Carlos Castro; se deja así."""
+    from app.models.audit import AuditLog
+    admin = make_user(db)
+    s = Shift(code="OFI", name="Oficina", entry_time=time(7, 30), exit_time=time(19, 0), expected_work_minutes=480)
+    db.add(s)
+    db.flush()
+    carlos8 = employee(db, pin="8", first="CARLOS", last="CASTRO")
+    carlos46 = employee(db, pin="46", first="CARLOS", last="CASTRO")
+    rondald = employee(db, pin="72", first="RONDALD", last="OJEDA")
+    db.add(EmployeeShift(employee_id=carlos8.id, shift_id=s.id, effective_from=date(2026, 1, 1), days_of_week="1,2,3,4,5,6"))
+    for e, when in ((carlos8, datetime(2026, 11, 25, 19, 26)), (carlos8, datetime(2026, 12, 1, 19, 0)),
+                    (rondald, datetime(2026, 11, 25, 19, 28)), (carlos46, datetime(2026, 11, 27, 14, 16))):
+        db.add(AuditLog(user_id=admin.id, action="DEACTIVATE", entity="employee", entity_id=str(e.id),
+                        details="baja", created_at=when))
+    punch(db, carlos8, datetime(2026, 11, 24, 7, 25))     # Carlos antes de la baja
+    punch(db, carlos8, datetime(2026, 12, 2, 7, 30))      # Erika con el PIN 8
+    punch(db, carlos8, datetime(2026, 12, 2, 19, 0))
+    punch(db, rondald, datetime(2026, 12, 8, 11, 7))      # Carlos con el PIN 72
+    punch(db, carlos46, datetime(2026, 11, 30, 9, 11))    # historial de Carlos con el 46
+    db.commit()
+
+    review = client.get("/api/employees/baja-review", headers=auth(admin)).json()
+    sug = {r["biometric_pin"]: r["suggested_since"] for r in review["reactivated"]}
+    assert sug["8"].startswith("2026-11-25T14:26")         # la primera baja, cuando el equipo liberó el PIN
+
+    bio = FakeBio()
+    p1, p2 = bio.patches()
+    with p1, p2:
+        res = client.post(f"/api/employees/baja-review/{carlos8.id}/transfer-pin", headers=auth(admin), json={
+            "since": sug["8"], "new_person": {"first_name": "ERIKA", "last_name": "DELGADO"}})
+        assert res.status_code == 200, res.text
+        erika_id = res.json()["employee_id"]
+        assert res.json()["moved"] == 2 and res.json()["archived_as"] == f"8-B{carlos8.id}"
+
+        res = client.post(f"/api/employees/baja-review/{rondald.id}/transfer-pin", headers=auth(admin), json={
+            "since": sug["72"], "existing_employee_id": carlos46.id})
+        assert res.status_code == 200, res.text
+        assert res.json()["moved"] == 1 and res.json()["previous_pin"] == "46"
+    db.expire_all()
+
+    erika = db.get(Employee, erika_id)
+    assert erika.biometric_pin == "8" and erika.is_active and len([a for a in erika.shifts if a.is_active]) == 1
+    assert db.get(Employee, carlos46.id).biometric_pin == "72"
+    old8 = db.get(Employee, carlos8.id)
+    assert old8.biometric_pin == f"8-B{carlos8.id}" and not old8.is_active
+    assert db.query(AttendanceRaw).filter_by(employee_id=carlos8.id).count() == 1   # su historial
+    reserved = db.query(Employee).filter_by(biometric_pin="46").one()
+    assert not reserved.is_active and reserved.deactivated_at is not None
+
+    cmds = bio.commands()
+    assert any("Pin=8\t" in c and "Name=ERIKA DELGADO" in c for c in cmds)
+    assert any("Pin=72\t" in c and "Name=CARLOS CASTRO" in c for c in cmds)
+    assert not any("B" in c.split("Pin=")[1][:6] for c in cmds if "Pin=" in c)    # nada para fichas archivadas
+
+    row = _row(db, erika, date(2026, 12, 2))
+    assert (row["Entrada"], row["Salida"]) == ("07:30:00", "19:00:00")
+    review = client.get("/api/employees/baja-review", headers=auth(admin)).json()
+    assert review["total_alerts"] == 0
+    assert f"8-B{carlos8.id}" not in [r["biometric_pin"] for r in review["pending_block"]]
+
+    # La sincronización con BioAccess no crea un empleado nuevo con el PIN 46 ni reactiva nada
+    from app.services.biometric_import_service import BiometricImportService
+
+    class Cur:
+        def execute(self, sql, params=None):
+            self.rows = []
+            if "FROM pers_person" in sql:
+                self.rows = [(1, "8", "ERIKA", "DELGADO", None, None, None, None, None, None, 0, datetime(2026, 12, 8, 12)),
+                             (2, "72", "CARLOS", "CASTRO", None, None, None, None, None, None, 0, datetime(2026, 12, 8, 12)),
+                             (3, "46", "CARLOS", "CASTRO", None, None, None, None, None, None, 0, datetime(2026, 12, 8, 12))]
+        def fetchall(self):
+            return self.rows
+        def close(self):
+            pass
+
+    class Conn:
+        def cursor(self):
+            return Cur()
+        def rollback(self):
+            pass
+        def close(self):
+            pass
+
+    with patch("app.services.biometric_import_service.psycopg2.connect", return_value=Conn()):
+        BiometricImportService.sync_from_biometric(db)
+    assert db.query(Employee).filter_by(biometric_pin="46").count() == 1
+    assert db.query(Employee).filter_by(biometric_pin="46").one().is_active is False
